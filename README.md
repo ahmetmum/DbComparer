@@ -32,3 +32,6 @@ tests\run-tests.ps1 -Project DbComparer.UiTests      # arayüz, görünmez pence
 Testler geçici bir PostgreSQL kümesi ve LocalDB örneği açıp siler; var olan veritabanlarına dokunmaz. EF testleri `dotnet-ef` aracını kullanır.
 
 Yeni sürüm: `git tag v0.2.0` ve `git push origin v0.2.0`. GitHub Actions kurulum dosyasını üretir, kurup açarak dener ve Releases'a koyar.
+
+## Lisans
+[MIT](LICENSE)
