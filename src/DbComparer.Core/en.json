@@ -484,5 +484,8 @@
   "Servis adını yaz.": "Enter the service name.",
   "Veritabanı adını yaz.": "Enter the database name.",
   "Kullanıcı adını yaz.": "Enter the user name.",
-  "Workspace'e bir ad ver.": "Give the workspace a name."
+  "Workspace'e bir ad ver.": "Give the workspace a name.",
+  "Karşılaştır": "Compare",
+  "Önizle": "Preview",
+  "Aktar": "Apply"
 }

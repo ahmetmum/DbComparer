@@ -12,7 +12,14 @@ using DbComparer.Core.Schema;
 
 namespace DbComparer.App.Views;
 
-public partial class MainWindow : Window { public MainWindow() => InitializeComponent(); }
+public partial class MainWindow : Window
+{
+    public MainWindow()
+    {
+        InitializeComponent();
+        Welcome.LayoutUpdated += (_, _) => Backdrop.FlowLeft = Welcome.Bounds.Right + 30;
+    }
+}
 public partial class SchemaView : UserControl { public SchemaView() => InitializeComponent(); }
 
 /// <summary>XAML'de çeviri: Text="{v:T 'Ortam özeti'}"</summary>

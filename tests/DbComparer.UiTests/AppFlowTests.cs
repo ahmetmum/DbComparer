@@ -319,6 +319,32 @@ public class AppFlowTests
     }
 
     [Fact]
+    public async Task Ilk_ekran_gorseli_metne_binmez()
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        File.WriteAllText(Path.Combine(home, "recent.json"), System.Text.Json.JsonSerializer.Serialize(new[] { "Siparis", "Stok", "Muhasebe" }.Select(x => Path.Combine(home, "projeler", x + ".dbcmp"))));
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(() =>
+        {
+            foreach (var (name, width, height, dark) in new[] { ("ilk", 1360, 840, false), ("ilk-koyu", 1360, 840, true), ("ilk-dar", 980, 600, false), ("ilk-genis", 2560, 1040, true) })
+            {
+                Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+                var w = new MainWindow { DataContext = new MainViewModel(new FakeDialogs()), Width = width, Height = height };
+                w.Show();
+                Dispatcher.UIThread.RunJobs();
+                Shot(w, name);
+                var text = w.GetVisualDescendants().OfType<Control>().Single(c => c.Name == "Welcome");
+                Assert.True(w.GetVisualDescendants().OfType<FlowBackdrop>().Single().FlowLeft >= text.Bounds.Right);
+                w.Close();
+            }
+            return Task.FromResult(true);
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [Fact]
     public async Task Zorunlu_alanlar_bosken_uyarir()
     {
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
