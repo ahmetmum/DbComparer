@@ -1,3 +1,9 @@
+## 0.4.0
+- **Flyway ve Liquibase:** migration geçmişi ortamlar arasında karşılaştırılır; eksik, atlanmış, içeriği farklı ve yarıda kalanlar görünür. Java gerekmez.
+- **Ayarlar ekranı:** dil, workspace klasörü ve yapay zekâ
+- **İsteğe bağlı yapay zekâ:** OpenAI uyumlu şirket içi bir modelle hata açıklaması ve aktarım özeti. Adres girilmezse hiçbir yere bağlanılmaz.
+- **Workspace klasörü:** yeni workspace'ler seçilen klasöre kaydedilir, klasördekiler listelenir
+
 ## 0.3.2
 - Pencere kapatıldığı boyutta, ekranı kaplıyorsa yine kaplamış olarak açılır
 - İlk ekranda ortam akışını gösteren görsel
