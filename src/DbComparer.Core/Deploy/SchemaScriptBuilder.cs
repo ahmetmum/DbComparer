@@ -17,13 +17,21 @@ public sealed class SchemaScriptBuilder
     readonly List<string> _pre = [];
     readonly List<string> _warnings = [];
     readonly Dictionary<ObjectKey, ScriptObject> _targetObjects;
+    /// <summary>Yeniden adlandırılması seçilmemiş kısıt/index hedefte hâlâ eski adıyladır.</summary>
+    readonly Dictionary<(string schema, string table, string name), string> _oldNames = [];
 
     SchemaScriptBuilder(SchemaComparison cmp)
     {
         _cmp = cmp;
         _d = SqlDialect.For(cmp.Source.Engine);
         _pg = cmp.Source.Engine == DbEngine.PostgreSql;
-        _sel = [.. from x in cmp.Diffs from c in x.Changes where c.Selected && !c.IsManual select (x, c)];
+        // Diğer değişiklikler hedefi yeni adlarla görür; adlandırma seçilmediyse aynı tablodaki kalanlar uygulanamaz.
+        bool Blocked(ObjectDiff x) => x.Changes.Any(c => c is { IsGuess: true, Selected: false });
+        foreach (var x in cmp.Diffs.Where(x => Blocked(x) && x.Changes.Any(c => c.Selected)))
+            _warnings.Add(L.F($"{x.Key}: yeniden adlandırma seçilmediği için bu tablodaki diğer değişiklikler atlandı. Ayrı şeylerse 'Yeniden adlandırma değil' de."));
+        _sel = [.. from x in cmp.Diffs where !Blocked(x) from c in x.Changes where c.Selected && !c.IsManual select (x, c)];
+        foreach (var r in cmp.Diffs.SelectMany(x => x.Changes).Where(c => c is { Type: ChangeType.Rename, Selected: false }).Select(c => c.Rename!))
+            if (r.Kind is RenameKind.Constraint or RenameKind.Index) _oldNames[(r.Schema, r.Table, r.To)] = r.From;
         _targetObjects = cmp.Target.Objects.DistinctBy(o => o.Key).ToDictionary(o => o.Key);
     }
 
@@ -44,6 +52,8 @@ public sealed class SchemaScriptBuilder
         foreach (var x in Of(ChangeType.AddEnumValues)) AddEnumValues(x);
         foreach (var x in Of(ChangeType.CreateObject, ObjectKind.Role).Concat(Of(ChangeType.CreateObject, ObjectKind.Schema)).Concat(Of(ChangeType.CreateObject, ObjectKind.Extension)))
             Emit(x.SourceObject!.Definition);
+        // Diff sırasından bağımsız: tablo, kolon, kısıt, index, sequence.
+        foreach (var (_, c) in _sel.Where(x => x.change.Type == ChangeType.Rename).OrderBy(x => x.change.Rename!.Kind)) c.RenameSql.ForEach(Emit);
 
         // ---- Sökülüp yeniden kurulacaklar ----
         var dropped = Of(ChangeType.DropObject).Select(x => x.Key).ToHashSet();
@@ -174,8 +184,10 @@ public sealed class SchemaScriptBuilder
         {
             _b = b;
             _d = b._d;
-            Altered = [.. b._sel.Where(x => x.diff is { SourceTable: not null, TargetTable: not null }).Select(x => x.diff).Distinct()];
+            Altered = [.. b._sel.Where(x => x.diff is { SourceTable: not null, TargetTable: not null } && x.change.Type != ChangeType.Rename).Select(x => x.diff).Distinct()];
         }
+
+        string Now(TableDef t, string name) => _d.Quote(_b._oldNames.GetValueOrDefault((t.Schema, t.Name, name), name));
 
         IEnumerable<SchemaChange> Selected(ObjectDiff x) => x.Changes.Where(c => c is { Selected: true, IsManual: false });
 
@@ -237,7 +249,7 @@ public sealed class SchemaScriptBuilder
                     var hit = refBroken || k.Columns.Any(Disturbed(t.Key).Contains) || k.RefColumns.Any(Disturbed(refKey).Contains);
                     if (!tableGone && c == null && !hit) continue;
                     // Silinen tablonun FK'ları tabloyla gider; ancak karşılıklı FK'lar silme sırasını engellemesin.
-                    _b.Emit($"ALTER TABLE {_d.Name(t)} DROP CONSTRAINT {_d.Quote(k.Name)}");
+                    _b.Emit($"ALTER TABLE {_d.Name(t)} DROP CONSTRAINT {Now(t, k.Name)}");
                     if (tableGone) continue;
                     if (c?.SourceConstraint is { } s) _addFks.Add((t, s));
                     else if (c == null && !k.Columns.Any(Gone(t.Key).Contains) && !k.RefColumns.Any(Gone(refKey).Contains))
@@ -257,8 +269,8 @@ public sealed class SchemaScriptBuilder
             }
 
             foreach (var (t, i) in indexDrops)
-                _b.Emit(_b._pg ? $"DROP INDEX {_d.Name(t.Schema, i.Name)}" : $"DROP INDEX {_d.Quote(i.Name)} ON {_d.Name(t)}");
-            foreach (var (t, k) in checkDrops.Concat(keyDrops)) _b.Emit($"ALTER TABLE {_d.Name(t)} DROP CONSTRAINT {_d.Quote(k.Name)}");
+                _b.Emit(_b._pg ? $"DROP INDEX {_d.Quote(t.Schema)}.{Now(t, i.Name)}" : $"DROP INDEX {Now(t, i.Name)} ON {_d.Name(t)}");
+            foreach (var (t, k) in checkDrops.Concat(keyDrops)) _b.Emit($"ALTER TABLE {_d.Name(t)} DROP CONSTRAINT {Now(t, k.Name)}");
         }
 
         public void EmitAlter(ObjectDiff x)

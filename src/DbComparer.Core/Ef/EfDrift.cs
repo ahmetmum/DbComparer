@@ -59,7 +59,7 @@ public static partial class EfDrift
                 {
                     Notes = notes,
                     // Roller ve yetkiler migration'larla yönetilmez.
-                    Diffs = [.. SchemaComparer.Compare(expected, actual, options).Diffs.Where(d => d.Key.Kind is not (ObjectKind.Role or ObjectKind.Permission))],
+                    Diffs = [.. SchemaComparer.Compare(expected, actual, new() { IgnoreWhitespace = options?.IgnoreWhitespace ?? true, IgnoreCollation = options?.IgnoreCollation ?? false, DetectRenames = false }).Diffs.Where(d => d.Key.Kind is not (ObjectKind.Role or ObjectKind.Permission))],
                 });
             }
             // Projeyle ilgili hata tüm ortamlar için geçerlidir; yalnızca ortama özgü hatalar satırda kalsın.

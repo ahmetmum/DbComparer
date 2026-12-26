@@ -74,7 +74,7 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
         var conns = new List<(EnvironmentVm env, DbConnector k)>();
         foreach (var e in envs)
             if (await main.Connect(e) is { } k) conns.Add((e, k));
-        var options = new CompareOptions { IgnoreWhitespace = main.Schema.IgnoreWhitespace, IgnoreCollation = main.Schema.IgnoreCollation };
+        var options = main.Schema.Options();
         (EnvironmentVm env, SchemaComparison? cmp, string? error)[] r = [];
         var infos = new System.Collections.Concurrent.ConcurrentDictionary<EnvironmentVm, DbInfo>();
         if (!await main.Run(L.T("Tüm ortamlar okunuyor…"), async ct =>

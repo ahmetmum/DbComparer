@@ -43,6 +43,8 @@ public sealed partial class ChangeVm(SchemaChange change, DiffVm owner) : Observ
         }
     }
     public void Refresh() => OnPropertyChanged(nameof(Selected));
+    public bool CanReject => change.IsGuess;
+    [RelayCommand] void Reject() => owner.Reject(change.Rename!);
 }
 
 public sealed record DiffLine(string? LeftNo, string Left, string? RightNo, string Right, bool LeftAdd, bool LeftNone, bool RightDel, bool RightNone)
@@ -93,6 +95,8 @@ public sealed partial class DiffVm : ObservableObject
         foreach (var c in Changes) c.Refresh();
         Refresh();
     }
+
+    public void Reject(Rename r) => _owner.Reject(r);
 
     public void Refresh()
     {
@@ -152,15 +156,35 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
     {
         if (await main.ConnectPair() is not { } pair) return;
         SchemaComparison? cmp = null;
-        var options = new CompareOptions { IgnoreWhitespace = IgnoreWhitespace, IgnoreCollation = IgnoreCollation };
+        var options = Options();
         if (!await main.Run(L.F($"{pair[0].env.Name} ve {pair[1].env.Name} şemaları okunuyor…"), async ct =>
             {
                 var s = await Task.WhenAll(SchemaReader.ReadAsync(pair[0].k, ct), SchemaReader.ReadAsync(pair[1].k, ct));
                 cmp = SchemaComparer.Compare(s[0], s[1], options);
             })) return;
         Clear();
-        (_cmp, _pair) = (cmp!, pair);
-        _all = [.. cmp!.Diffs.Select(d => new DiffVm(d, this))];
+        Show(cmp!, pair);
+        main.Status = L.T("Şema karşılaştırması bitti");
+    }
+
+    public CompareOptions Options() => new() { IgnoreWhitespace = IgnoreWhitespace, IgnoreCollation = IgnoreCollation, RejectedRenames = [.. main.Workspace?.RejectedRenames ?? []] };
+
+    /// <summary>Okunmuş şemalarla yeniden karşılaştırır; sunucuya gitmez.</summary>
+    public void Reject(Rename r)
+    {
+        if (_cmp is not { } cmp || _pair is not { } pair || main.Workspace is not { } w) return;
+        var at = Selected?.Key;
+        w.RejectedRenames.Add(r.Id);
+        main.Save();
+        Clear();
+        Show(SchemaComparer.Compare(cmp.Source, cmp.OriginalTarget, Options()), pair);
+        Selected = Items.FirstOrDefault(x => x.Key == at) ?? Items.FirstOrDefault();
+    }
+
+    void Show(SchemaComparison cmp, (EnvironmentVm env, DbConnector k)[] pair)
+    {
+        (_cmp, _pair) = (cmp, pair);
+        _all = [.. cmp.Diffs.Select(d => new DiffVm(d, this))];
         Kinds = [All, .. _all.Select(d => d.Kind).Distinct()];
         KindFilter = StateFilter = All;
         Filter();
@@ -170,7 +194,6 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
         int N(DiffState s) => _all.Count(d => d.Diff.State == s);
         Summary = _all.Count == 0 ? L.T("Şemalar aynı.") : L.F($"{N(DiffState.OnlyInSource)} yeni · {N(DiffState.Different)} farklı · {N(DiffState.OnlyInTarget)} hedefte fazla");
         Notes = string.Join("\n", cmp.Source.Warnings.Select(w => $"{pair[0].env.Name}: {w}").Concat(cmp.Target.Warnings.Select(w => $"{pair[1].env.Name}: {w}")));
-        main.Status = L.T("Şema karşılaştırması bitti");
     }
 
     [RelayCommand] void SelectVisible() { foreach (var d in Items) d.SelectAll(true); }
@@ -183,7 +206,7 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
         var script = SchemaScriptBuilder.Build(cmp);
         if (cmp.Target.Tables.Any(t => t.Name == Core.Ef.EfMigrations.HistoryTable))
             script.Warnings.Insert(0, L.F($"'{p[1].env.Name}' EF Core migration'ları ile yönetiliyor. Şemayı buradan değiştirmek migration geçmişini güncellemez; sonraki 'database update' çakışabilir."));
-        var before = cmp.Target.ToJson();
+        var before = cmp.OriginalTarget.ToJson();
         var ok = await main.Deploy(L.T("Şema aktarımı"), script, p[0].env.Name, p[1].env, p[1].k, async ct =>
         {
             if ((await SchemaReader.ReadAsync(p[1].k, ct)).ToJson() != before)
@@ -191,7 +214,8 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
             await File.WriteAllTextAsync(MainViewModel.BackupPath(p[1].env, "sema", ".json"), before, ct);
         }, async ct =>
         {
-            var undo = SchemaComparer.Compare(cmp.Target, await SchemaReader.ReadAsync(p[1].k, ct));
+            var applied = cmp.Diffs.SelectMany(d => d.Changes).Where(c => c is { Type: ChangeType.Rename, Selected: true }).Select(c => c.Rename!).ToList();
+            var undo = SchemaComparer.Compare(cmp.OriginalTarget, await SchemaReader.ReadAsync(p[1].k, ct), new() { KnownRenames = [.. applied.Select(r => r.Inverse(applied))] });
             foreach (var c in undo.Diffs.SelectMany(d => d.Changes)) c.Selected = !c.IsManual;
             var s = SchemaScriptBuilder.Build(undo);
             s.Warnings.Insert(0, L.T("Yalnızca yapıyı geri getirir; silinen kolon ve tablolardaki veri geri gelmez."));

@@ -16,6 +16,8 @@ public sealed class Workspace
     public DbEngine Engine { get; set; }
     public List<EnvironmentConfig> Environments { get; set; } = [];
     public Dictionary<string, DataTableSettings> DataTables { get; set; } = [];
+    /// <summary>"Yeniden adlandırma değil" denen eşleşmeler.</summary>
+    public HashSet<string> RejectedRenames { get; set; } = [];
     /// <summary>EF Core projesinin klasörü; mümkünse workspace dosyasına göre göreli saklanır.</summary>
     public string? EfProjectPath { get; set; }
     public string? EfStartupPath { get; set; }

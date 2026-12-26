@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace DbComparer.Core.Schema;
 
 [JsonConverter(typeof(JsonStringEnumConverter<DbEngine>))]
-public enum DbEngine { PostgreSql, SqlServer }
+public enum DbEngine { PostgreSql, SqlServer, MySql }
 
 /// <summary>Sıra önemlidir: bağımlılık bilgisi yoksa nesneler bu sırayla oluşturulur, ters sırayla silinir.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ObjectKind>))]

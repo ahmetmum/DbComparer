@@ -2,7 +2,7 @@
 # Kullanım: tests\run-tests.ps1 [-Engine All|Pg|Ms] [-PgBin D:\PostgreSQL\18\bin] [-NoBuild]
 # Pg ve Ms ayrı terminallerde aynı anda çalıştırılabilir (önce dotnet build, sonra -NoBuild).
 param([ValidateSet('All', 'Pg', 'Ms')][string]$Engine = 'All', [string]$PgBin = 'D:\PostgreSQL\18\bin', [int]$PgPort = 55432, [switch]$NoBuild,
-    [string]$Project = 'DbComparer.Tests')
+    [string]$Project = 'DbComparer.Tests', [string]$Filter)
 $ErrorActionPreference = 'Stop'
 $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $data = Join-Path ([IO.Path]::GetTempPath()) "dbcomparer-pg-$id"
@@ -29,6 +29,7 @@ try {
         $env:DBCOMPARER_TEST_MSSQL = "Server=(localdb)\$ms;Integrated Security=true;Pooling=false;Encrypt=false"
     } else { Write-Warning 'LocalDB bulunamadı; MSSQL testleri atlanacak.' }
     $a = @('test', "$PSScriptRoot\$Project", '--nologo', '-v', 'q', '--logger', 'console;verbosity=normal', '--blame-hang-timeout', '120s', '--blame-hang-dump-type', 'none')
+    if ($Filter) { $a += @('--filter', $Filter) }
     if ($NoBuild) { $a += '--no-build' }
     if ($Engine -ne 'All') { $a += @('--results-directory', (Join-Path ([IO.Path]::GetTempPath()) "dbct-res-$id")) }
     dotnet @a

@@ -51,9 +51,12 @@
             <ItemsControl ItemsSource="{Binding Changes}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ChangeVm">
+                  <Grid ColumnDefinitions="*,Auto">
                   <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}">
                     <StackPanel><TextBlock Text="{Binding Text}" TextWrapping="Wrap" Classes.danger="{Binding IsDestructive}"/><TextBlock Classes="warn" Text="{Binding Warning}" IsVisible="{Binding HasWarning}"/></StackPanel>
                   </CheckBox>
+                  <Button Grid.Column="1" Classes="quiet" Padding="8,4" VerticalAlignment="Top" Content="{v:T 'Yeniden adlandırma değil'}" ToolTip.Tip="{v:T 'İkisini ayrı say; ekle ve sil olarak göster'}" IsVisible="{Binding CanReject}" Command="{Binding RejectCommand}"/>
+                  </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>

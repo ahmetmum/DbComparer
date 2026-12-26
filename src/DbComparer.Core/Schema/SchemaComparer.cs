@@ -10,6 +10,7 @@ public enum ChangeType
     AddColumn, AlterColumn, DropColumn,
     AddConstraint, ReplaceConstraint, DropConstraint,
     AddIndex, ReplaceIndex, DropIndex,
+    Rename,
     Manual,
 }
 
@@ -18,6 +19,12 @@ public sealed class CompareOptions
     /// <summary>View/fonksiyon/prosedür/trigger gövdesindeki boşluk ve satır sonu farklarını yok sayar.</summary>
     public bool IgnoreWhitespace { get; set; } = true;
     public bool IgnoreCollation { get; set; }
+    /// <summary>Kapalıysa yeniden adlandırma "sil + ekle" görünür.</summary>
+    public bool DetectRenames { get; set; } = true;
+    /// <summary>Kullanıcının reddettiği tahminler (<see cref="Schema.Rename.Id"/>).</summary>
+    public HashSet<string> RejectedRenames { get; set; } = [];
+    /// <summary>Dolu ise tahmin yerine yalnızca bunlar kullanılır.</summary>
+    public List<Rename>? KnownRenames { get; set; }
 }
 
 /// <summary>Tek tek seçilebilen en küçük değişiklik.</summary>
@@ -33,6 +40,10 @@ public sealed class SchemaChange
     public ConstraintDef? TargetConstraint { get; init; }
     public IndexDef? SourceIndex { get; init; }
     public IndexDef? TargetIndex { get; init; }
+    public Rename? Rename { get; init; }
+    public List<string> RenameSql { get; init; } = [];
+    /// <summary>Tahmine dayanır; kullanıcı reddedebilir.</summary>
+    public bool IsGuess => Rename?.Kind is RenameKind.Table or RenameKind.Column;
 
     public bool IsDestructive => Type is ChangeType.DropObject or ChangeType.DropColumn or ChangeType.DropConstraint or ChangeType.DropIndex;
     public bool IsManual => Type == ChangeType.Manual;
@@ -54,7 +65,11 @@ public sealed class ObjectDiff
 public sealed class SchemaComparison
 {
     public required DbSchema Source { get; init; }
+    /// <summary>Yeniden adlandırmalar uygulanmış hedef; script bunun üzerinden üretilir.</summary>
     public required DbSchema Target { get; init; }
+    /// <summary>Sunucudan okunduğu haliyle hedef.</summary>
+    public required DbSchema OriginalTarget { get; init; }
+    public List<Rename> Renames { get; init; } = [];
     public required List<ObjectDiff> Diffs { get; init; }
 }
 
@@ -66,16 +81,41 @@ public static partial class SchemaComparer
         options ??= new();
         var d = SqlDialect.For(source.Engine);
         var diffs = new List<ObjectDiff>();
+        var original = target;
+        List<(Rename rename, List<string> sql)> renames = [];
+        if (options.KnownRenames != null || options.DetectRenames) (target, renames) = Renames.Apply(source, target, options.RejectedRenames, options.KnownRenames);
+        // Farkın içinde yeniden adlandırma önce gelir; diğer değişiklikler ona dayanabilir.
+        IEnumerable<SchemaChange> Renamed(ObjectKey k) => renames
+            .Where(r => r.rename.Schema == k.Schema && (k.Kind == ObjectKind.Sequence ? r.rename.Kind == RenameKind.Sequence && r.rename.To == k.Name
+                : k.Kind == ObjectKind.Table && (r.rename.Kind == RenameKind.Table ? r.rename.To == k.Name : r.rename.Table == k.Name)))
+            .Select(r => new SchemaChange
+            {
+                Type = ChangeType.Rename, Rename = r.rename, RenameSql = r.sql,
+                Description = r.rename.Kind switch
+                {
+                    RenameKind.Column => L.F($"Kolonu yeniden adlandır: {r.rename.From} → {r.rename.To}"),
+                    RenameKind.Constraint => L.F($"Kısıtı yeniden adlandır: {r.rename.From} → {r.rename.To}"),
+                    RenameKind.Index => L.F($"Index'i yeniden adlandır: {r.rename.From} → {r.rename.To}"),
+                    _ => L.F($"Yeniden adlandır: {r.rename.From} → {r.rename.To}"),
+                },
+                Warning = options.KnownRenames == null && r.rename.Kind is RenameKind.Table or RenameKind.Column
+                    ? L.T("Ad ve tip benzerliğine göre tahmin edildi. İkisi ayrı şeylerse 'Yeniden adlandırma değil' de; veri eski addan yenisine taşınmasın.") : null,
+            });
+        string Before(ObjectKey k)
+        {
+            var old = renames.FirstOrDefault(r => r.rename.Kind == (k.Kind == ObjectKind.Table ? RenameKind.Table : RenameKind.Sequence) && r.rename.Schema == k.Schema && r.rename.To == k.Name).rename?.From ?? k.Name;
+            return k.Kind == ObjectKind.Table ? d.DisplaySql(original.FindTable(k.Schema, old)!) : d.DisplaySql(original.Objects.First(o => o.Kind == k.Kind && o.Schema == k.Schema && o.Name == old));
+        }
 
         var tt = target.Tables.ToDictionary(t => t.Key);
         foreach (var s in source.Tables)
         {
             tt.Remove(s.Key, out var t);
-            var changes = t == null ? CreateTable(s) : TableChanges(s, t, options, d);
+            var changes = t == null ? CreateTable(s) : [.. Renamed(s.Key), .. TableChanges(s, t, options, d)];
             if (changes.Count > 0) diffs.Add(new()
             {
                 Key = s.Key, State = t == null ? DiffState.OnlyInSource : DiffState.Different, SourceTable = s, TargetTable = t,
-                SourceSql = d.DisplaySql(s), TargetSql = t == null ? "" : d.DisplaySql(t), Changes = changes,
+                SourceSql = d.DisplaySql(s), TargetSql = t == null ? "" : Before(s.Key), Changes = changes,
             });
         }
         foreach (var t in tt.Values) diffs.Add(new()
@@ -89,11 +129,11 @@ public static partial class SchemaComparer
         foreach (var s in source.Objects.DistinctBy(o => o.Key))
         {
             to.Remove(s.Key, out var t);
-            var changes = t == null ? CreateObject(s, target) : ObjectChanges(s, t, options, d);
+            List<SchemaChange> changes = t == null ? CreateObject(s, target) : [.. s.Kind == ObjectKind.Sequence ? Renamed(s.Key) : [], .. ObjectChanges(s, t, options, d)];
             if (changes.Count > 0) diffs.Add(new()
             {
                 Key = s.Key, State = t == null ? DiffState.OnlyInSource : DiffState.Different, SourceObject = s, TargetObject = t,
-                SourceSql = d.DisplaySql(s), TargetSql = t == null ? "" : d.DisplaySql(t), Changes = changes,
+                SourceSql = d.DisplaySql(s), TargetSql = t == null ? "" : s.Kind == ObjectKind.Sequence ? Before(s.Key) : d.DisplaySql(t), Changes = changes,
             });
         }
         foreach (var t in to.Values) diffs.Add(new()
@@ -107,7 +147,7 @@ public static partial class SchemaComparer
         foreach (var diff in diffs)
             foreach (var c in diff.Changes)
                 c.Selected = c is { IsDestructive: false, IsManual: false } && diff.Key.Kind is not (ObjectKind.Role or ObjectKind.Permission);
-        return new() { Source = source, Target = target, Diffs = diffs };
+        return new() { Source = source, Target = target, OriginalTarget = original, Renames = [.. renames.Select(r => r.rename)], Diffs = diffs };
     }
 
     static List<SchemaChange> CreateTable(TableDef s) => s.UnsupportedReason is { } why
@@ -186,7 +226,7 @@ public static partial class SchemaComparer
                 list.Add(new() { Type = ChangeType.AlterColumn, Description = L.F($"Kolonu değiştir — {text}"), SourceColumn = c, TargetColumn = old, Warning = warn });
             }
             foreach (var c in t.Columns.Where(c => tc.ContainsKey(c.Name)))
-                list.Add(new() { Type = ChangeType.DropColumn, Description = L.F($"Kolonu sil: {c.Name} ({c.Type})"), TargetColumn = c, Warning = L.T("Kolondaki tüm veri silinir. Yeniden adlandırma da ekle + sil olarak görünür.") });
+                list.Add(new() { Type = ChangeType.DropColumn, Description = L.F($"Kolonu sil: {c.Name} ({c.Type})"), TargetColumn = c, Warning = L.T("Kolondaki tüm veri silinir. Adı değiştiyse ve tanınmadıysa yeniden adlandırmayı elle yap.") });
         }
 
         var tk = new Dictionary<string, ConstraintDef>();
