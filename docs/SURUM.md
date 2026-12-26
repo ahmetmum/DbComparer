@@ -1,3 +1,7 @@
+## 0.3.2
+- Pencere kapatıldığı boyutta, ekranı kaplıyorsa yine kaplamış olarak açılır
+- İlk ekranda ortam akışını gösteren görsel
+
 ## 0.3.1
 - Zorunlu alan boşken neyin eksik olduğu kutunun altında yazar; "Devam" artık sessiz kalmaz
 - Uygulama ikonunun yeni zemini

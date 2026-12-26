@@ -8,7 +8,7 @@ Yönetici izni ve .NET gerekmez. Dil, Windows dilinden alınır; uygulamadaki wo
 
 Toplu kurulum:
 ```powershell
-.\DbComparer-0.3.1-setup.exe /VERYSILENT /CURRENTUSER
+.\DbComparer-0.3.2-setup.exe /VERYSILENT /CURRENTUSER
 ```
 
 ## macOS ve Linux
