@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DbComparer.App.ViewModels"
+             x:Class="DbComparer.App.Views.SchemaView" x:DataType="vm:SchemaViewModel" FontSize="13">
+  <Panel>
+    <StackPanel IsVisible="{Binding !HasResult}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
+      <Path Classes="icon" Width="36" Height="36" Data="{StaticResource IconSchema}"/>
+      <TextBlock Classes="h" Text="{Binding Summary}" TextAlignment="Center" TextWrapping="Wrap"/>
+      <TextBlock Classes="muted" FontSize="13" Text="Tablo, index, view, fonksiyon ve yetki farklarını gösterir. Onaylamadan hiçbir şey yazılmaz." TextAlignment="Center" TextWrapping="Wrap"/>
+      <Button Classes="accent" Content="Şemaları karşılaştır" Command="{Binding CompareCommand}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+    </StackPanel>
+  <DockPanel IsVisible="{Binding HasResult}">
+    <TextBlock DockPanel.Dock="Top" Classes="page" Text="Şema farkları" Margin="0,0,0,10"/>
+    <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="6">
+      <Button Content="Yeniden karşılaştır" Command="{Binding CompareCommand}"/>
+      <CheckBox Content="Boşluk farklarını yok say" IsChecked="{Binding IgnoreWhitespace}"/>
+      <CheckBox Content="Collation farkını yok say" IsChecked="{Binding IgnoreCollation}"/>
+      <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" FontWeight="SemiBold"/>
+    </WrapPanel>
+    <Expander DockPanel.Dock="Bottom" Header="Karşılaştırılamayanlar" IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+      <ScrollViewer MaxHeight="120"><SelectableTextBlock Text="{Binding Notes}"/></ScrollViewer>
+    </Expander>
+    <Grid ColumnDefinitions="430,14,*" Margin="0,10,0,0" IsVisible="{Binding HasResult}">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+          <TextBox PlaceholderText="Nesne ara" Text="{Binding Search}"/>
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding KindFilter}" MinWidth="110"/>
+          <ComboBox Grid.Column="2" ItemsSource="{Binding States}" SelectedItem="{Binding StateFilter}" MinWidth="90"/>
+        </Grid>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,6">
+          <Button Content="Listelenenleri seç" Command="{Binding SelectVisibleCommand}"/>
+          <Button Content="Seçimi kaldır" Command="{Binding ClearVisibleCommand}"/>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+          <Button DockPanel.Dock="Right" Classes="accent" Content="SQL'i önizle…" Command="{Binding PreviewCommand}"/>
+          <TextBlock VerticalAlignment="Center" Text="{Binding SelectedCount, StringFormat='{}{0} değişiklik seçili'}"/>
+        </DockPanel>
+        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:DiffVm">
+              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+                <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}" MinWidth="0"/>
+                <StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Kind}"/></StackPanel>
+                <TextBlock Grid.Column="2" Text="⚠" Foreground="{DynamicResource ModFg}" VerticalAlignment="Center" IsVisible="{Binding HasWarning}" ToolTip.Tip="Uyarı var"/>
+                <Border Grid.Column="3" Classes="badge" Classes.add="{Binding IsNew}" Classes.del="{Binding IsExtra}"><TextBlock Text="{Binding State}"/></Border>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+      <GridSplitter Grid.Column="1" Background="Transparent"/>
+      <Grid Grid.Column="2" RowDefinitions="Auto,*" DataContext="{Binding Selected}" x:DataType="vm:DiffVm" RowSpacing="8" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Border Classes="card" Padding="12,8">
+          <ScrollViewer MaxHeight="210">
+            <ItemsControl ItemsSource="{Binding Changes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ChangeVm">
+                  <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}">
+                    <StackPanel><TextBlock Text="{Binding Text}" TextWrapping="Wrap" Classes.danger="{Binding IsDestructive}"/><TextBlock Classes="warn" Text="{Binding Warning}" IsVisible="{Binding HasWarning}"/></StackPanel>
+                  </CheckBox>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+        <DockPanel Grid.Row="1">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" Margin="4,0,0,4"><TextBlock Classes="muted" Text="Kaynak"/><TextBlock Grid.Column="1" Classes="muted" Text="Hedef (şu an)"/></Grid>
+          <ListBox Classes="code" ItemsSource="{Binding Lines}" BorderBrush="{DynamicResource Line}" BorderThickness="1" FontFamily="{StaticResource Mono}" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DiffLine">
+                <Grid ColumnDefinitions="*,2,*">
+                  <Border Classes.add="{Binding LeftAdd}" Classes.none="{Binding LeftNone}" Padding="4,1"><Grid ColumnDefinitions="34,*"><TextBlock Classes="muted" Text="{Binding LeftNo}"/><TextBlock Grid.Column="1" Text="{Binding Left}" TextWrapping="Wrap"/></Grid></Border>
+                  <Border Grid.Column="2" Classes.del="{Binding RightDel}" Classes.none="{Binding RightNone}" Padding="4,1"><Grid ColumnDefinitions="34,*"><TextBlock Classes="muted" Text="{Binding RightNo}"/><TextBlock Grid.Column="1" Text="{Binding Right}" TextWrapping="Wrap"/></Grid></Border>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Grid>
+    </Grid>
+  </DockPanel>
+  </Panel>
+</UserControl>

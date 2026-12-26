@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/DbComparer.App/DbComparer.App.csproj" />
+  <Project Path="src/DbComparer.Core/DbComparer.Core.csproj" />
+  <Project Path="tests/DbComparer.Tests/DbComparer.Tests.csproj" />
+  <Project Path="tests/DbComparer.UiTests/DbComparer.UiTests.csproj" />
+</Solution>

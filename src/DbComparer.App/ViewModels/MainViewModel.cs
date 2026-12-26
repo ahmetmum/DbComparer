@@ -1,0 +1,274 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using DbComparer.Core.Connections;
+using DbComparer.Core.Deploy;
+using DbComparer.Core.Schema;
+using DbComparer.Core.Workspaces;
+
+namespace DbComparer.App.ViewModels;
+
+public sealed partial class EnvironmentVm(EnvironmentConfig config) : ObservableObject
+{
+    public EnvironmentConfig Config { get; private set; } = config;
+    public string Name => Config.Name;
+    public bool IsProduction => Config.IsProduction;
+    public string Address => $"{Config.Host}{(Config.Port is { } p ? $":{p}" : "")} / {Config.Database}";
+    public override string ToString() => Name;
+    public void Update(EnvironmentConfig c) { Config = c; OnPropertyChanged(string.Empty); }
+}
+
+public sealed partial class MainViewModel : ObservableObject
+{
+    public IDialogs Dialogs { get; }
+    readonly PasswordStore _passwords = new();
+    string? _path;
+    CancellationTokenSource? _cts;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWorkspace), nameof(WindowTitle), nameof(EngineText))] Workspace? _workspace;
+    [ObservableProperty] EnvironmentVm? _source;
+    [ObservableProperty] EnvironmentVm? _target;
+    [ObservableProperty] EnvironmentVm? _selectedEnvironment;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle))] bool _isBusy;
+    [ObservableProperty] string _status = "Hazır";
+    [ObservableProperty] int _selectedTab;
+
+    public ObservableCollection<EnvironmentVm> Environments { get; } = [];
+    public ObservableCollection<string> Recent { get; } = [];
+    public SchemaViewModel Schema { get; }
+    public DataViewModel Data { get; }
+    public OverviewViewModel Overview { get; }
+    public EfViewModel Ef { get; }
+
+    public bool HasWorkspace => Workspace != null;
+    public bool IsIdle => !IsBusy;
+    public string WindowTitle => Workspace is { } w ? $"{w.Name} — DbComparer" : "DbComparer";
+    public string EngineText => Workspace?.Engine == DbEngine.SqlServer ? "SQL Server" : "PostgreSQL";
+    public string? WorkspaceFolder => Path.GetDirectoryName(_path);
+
+    static string SettingsFile => Path.Combine(AppPaths.Root, "recent.json");
+
+    public MainViewModel(IDialogs dialogs)
+    {
+        Dialogs = dialogs;
+        Schema = new(this);
+        Data = new(this);
+        Overview = new(this);
+        Ef = new(this);
+        try
+        {
+            if (File.Exists(SettingsFile))
+                foreach (var p in JsonSerializer.Deserialize<List<string>>(File.ReadAllText(SettingsFile)) ?? []) Recent.Add(p);
+        }
+        catch (Exception e) when (e is IOException or JsonException) { }
+    }
+
+    public void OpenInitial(string? path)
+    {
+        path ??= Recent.FirstOrDefault();
+        if (path != null && File.Exists(path)) _ = Load(path);
+    }
+
+    /// <summary>Menü, öğeleri yüklenirken -1 yazar; bu geçerli bir sayfa değildir.</summary>
+    partial void OnSelectedTabChanged(int oldValue, int newValue) { if (newValue < 0) SelectedTab = Math.Max(oldValue, 0); }
+
+    partial void OnSourceChanged(EnvironmentVm? value) => ClearResults();
+    partial void OnTargetChanged(EnvironmentVm? value) => ClearResults();
+
+    public void ClearResults()
+    {
+        Schema.Clear();
+        Data.Clear();
+    }
+
+    [RelayCommand]
+    async Task NewWorkspace()
+    {
+        if (await Dialogs.NewWorkspace() is not { } a) return;
+        if (await Dialogs.PickSave("Workspace'i kaydet", a.name, Workspace.Extension) is not { } path) return;
+        new Workspace { Name = a.name, Engine = a.engine }.Save(path);
+        await Load(path);
+    }
+
+    [RelayCommand]
+    async Task OpenWorkspace()
+    {
+        if (await Dialogs.PickOpen("Workspace aç") is { } path) await Load(path);
+    }
+
+    [RelayCommand] Task OpenRecent(string path) => Load(path);
+
+    public async Task Load(string path)
+    {
+        Workspace w;
+        try { w = Workspace.Load(path); }
+        catch (Exception e)
+        {
+            Recent.Remove(path);
+            await Dialogs.Message("Workspace açılamadı", e.Message);
+            return;
+        }
+        ClearResults(); // tablo ayarları eski workspace'e kaydedilsin, yenisine karışmasın
+        _path = path;
+        Workspace = w;
+        Environments.Clear();
+        foreach (var e in w.Environments) Environments.Add(new(e));
+        Source = Environments.FirstOrDefault();
+        Target = Environments.Skip(1).FirstOrDefault();
+        Overview.Clear();
+        Ef.Clear();
+        Recent.Remove(path);
+        Recent.Insert(0, path);
+        while (Recent.Count > 8) Recent.RemoveAt(8);
+        Directory.CreateDirectory(AppPaths.Root);
+        File.WriteAllText(SettingsFile, JsonSerializer.Serialize(Recent));
+        OnPropertyChanged(nameof(SelectedTab));
+        Status = $"{w.Name} açıldı";
+    }
+
+    /// <summary>Workspace dosyası her değişiklikte kaydedilir.</summary>
+    public void Save()
+    {
+        if (Workspace == null || _path == null) return;
+        Workspace.Environments = [.. Environments.Select(e => e.Config)];
+        try { Workspace.Save(_path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Workspace kaydedilemedi: {e.Message}"; }
+    }
+
+    [RelayCommand]
+    async Task AddEnvironment()
+    {
+        if (Workspace == null) return;
+        var suggested = new[] { "Dev", "Test", "QA", "Prod" }.FirstOrDefault(n => Environments.All(e => !e.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) ?? "Ortam";
+        var like = Environments.LastOrDefault()?.Config;
+        var c = new EnvironmentConfig
+        {
+            Name = suggested, IsProduction = suggested == "Prod", Host = like?.Host ?? "localhost", Port = like?.Port, User = like?.User ?? "",
+            UseWindowsAuth = like?.UseWindowsAuth ?? Workspace.Engine == DbEngine.SqlServer, Encrypt = like?.Encrypt ?? false, TrustServerCertificate = like?.TrustServerCertificate ?? false,
+        };
+        if (await Dialogs.EditEnvironment(c, Workspace.Engine, true, TestConnection) is not { } a) return;
+        var vm = new EnvironmentVm(a.Env);
+        Environments.Add(vm);
+        StorePassword(a);
+        Source ??= vm;
+        if (Target == null && Source != vm) Target = vm;
+        Overview.Clear();
+        Ef.Clear();
+        Save();
+    }
+
+    [RelayCommand]
+    async Task EditEnvironment(EnvironmentVm env)
+    {
+        if (await Dialogs.EditEnvironment(env.Config, Workspace!.Engine, false, TestConnection) is not { } a) return;
+        env.Update(a.Env);
+        StorePassword(a);
+        ClearResults(); // eski bağlantının sonuçları artık bu ortama ait değil
+        Overview.Clear();
+        Ef.Clear();
+        Save();
+    }
+
+    [RelayCommand]
+    async Task RemoveEnvironment(EnvironmentVm env)
+    {
+        if (!await Dialogs.Confirm("Ortamı kaldır", $"'{env.Name}' bu workspace'ten kaldırılsın mı? Veritabanına dokunulmaz.", "Kaldır")) return;
+        Environments.Remove(env);
+        _passwords.Forget(env.Config.Id);
+        if (Source == env) Source = null;
+        if (Target == env) Target = null;
+        Overview.Clear();
+        Ef.Clear();
+        Save();
+    }
+
+    void StorePassword(EnvironmentAnswer a)
+    {
+        if (a.Env.UseWindowsAuth) _passwords.Forget(a.Env.Id);
+        else if (a.Password != null) _passwords.Set(a.Env.Id, a.Password, a.Remember);
+    }
+
+    async Task<string> TestConnection(EnvironmentConfig env, string? password)
+    {
+        try
+        {
+            var k = DbConnector.From(Workspace!.Engine, env, password ?? _passwords.Get(env.Id));
+            await using var c = await Task.Run(() => k.OpenAsync());
+            return $"✓ Bağlandı (sürüm {c.ServerVersion})";
+        }
+        catch (Exception e) { return $"✗ {e.Message}"; }
+    }
+
+    [RelayCommand] void Swap() => (Source, Target) = (Target, Source);
+    [RelayCommand] void Cancel() => _cts?.Cancel();
+
+    /// <summary>null: kullanıcı parola girmekten vazgeçti.</summary>
+    public async Task<DbConnector?> Connect(EnvironmentVm env)
+    {
+        string? password = null;
+        if (!env.Config.UseWindowsAuth && (password = _passwords.Get(env.Config.Id)) == null)
+        {
+            if (await Dialogs.AskPassword(env.Config) is not { } a) return null;
+            _passwords.Set(env.Config.Id, password = a.Password, a.Remember);
+        }
+        return DbConnector.From(Workspace!.Engine, env.Config, password);
+    }
+
+    public async Task<(EnvironmentVm env, DbConnector k)[]?> ConnectPair()
+    {
+        if (Source is not { } s || Target is not { } t) { await Dialogs.Message("Ortam seç", "Önce kaynak ve hedef ortamı seç."); return null; }
+        if (s == t) { await Dialogs.Message("Aynı ortam", "Kaynak ve hedef farklı olmalı."); return null; }
+        if (await Connect(s) is not { } a || await Connect(t) is not { } b) return null;
+        return [(s, a), (t, b)];
+    }
+
+    /// <summary>Uzun işi arka planda çalıştırır; hatayı tek yerde gösterir.</summary>
+    public async Task<bool> Run(string text, Func<CancellationToken, Task> work)
+    {
+        if (IsBusy) return false;
+        IsBusy = true;
+        Status = text;
+        _cts = new();
+        try
+        {
+            var ct = _cts.Token;
+            await Task.Run(() => work(ct), ct);
+            return true;
+        }
+        catch (Exception) when (_cts.IsCancellationRequested) { Status = "İptal edildi"; return false; }
+        catch (Exception e)
+        {
+            Status = "Hata oluştu";
+            await Dialogs.Message("Hata", e.Message);
+            return false;
+        }
+        finally { IsBusy = false; _cts.Dispose(); _cts = null; }
+    }
+
+    /// <summary>Önizleme → onay (prod'da ad yazarak) → uygulama. Uygulandıysa true.</summary>
+    public async Task<bool> Deploy(string title, DeployScript script, string source, EnvironmentVm target, DbConnector k, Func<CancellationToken, Task> before, Func<CancellationToken, Task>? after = null)
+    {
+        if (script.IsEmpty) { await Dialogs.Message("Seçim yok", "Aktarılacak bir değişiklik seçilmedi."); return false; }
+        if (!await Dialogs.PreviewScript($"{title}: {source} → {target.Name}", script, target.Name, target.IsProduction)) return false;
+        var text = $"{script.Statements.Count + script.PreStatements.Count} ifade '{target.Name}' ortamında çalıştırılacak:\n{target.Address}";
+        if (target.IsProduction ? !await Dialogs.ConfirmProduction(target.Name, text) : !await Dialogs.Confirm("Değişiklikleri uygula", text, "Uygula")) return false;
+        var progress = new Progress<(int done, int total)>(p => { if (IsBusy) Status = $"{target.Name}: {p.done}/{p.total}"; });
+        var ok = await Run($"{target.Name} güncelleniyor…", async ct =>
+        {
+            await before(ct);
+            await script.ExecuteAsync(k, progress, ct);
+        });
+        if (!ok) return false;
+        if (after != null) await Run("Geri alma script'i hazırlanıyor…", after);
+        Status = $"{target.Name} güncellendi. Geri alma dosyaları: {AppPaths.Backups}";
+        return true;
+    }
+
+    public static string BackupPath(EnvironmentVm target, string kind, string ext)
+    {
+        Directory.CreateDirectory(AppPaths.Backups);
+        var name = string.Concat($"{target.Name}_{target.Config.Database}".Select(c => char.IsLetterOrDigit(c) || c is '_' or '-' ? c : '_'));
+        return Path.Combine(AppPaths.Backups, $"{DateTime.Now:yyyyMMdd-HHmmss}_{name}_{kind}{ext}");
+    }
+}

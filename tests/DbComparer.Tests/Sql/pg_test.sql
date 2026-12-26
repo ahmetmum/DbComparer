@@ -1,0 +1,18 @@
+CREATE SCHEMA sales;
+CREATE SCHEMA old_stuff;
+CREATE TYPE sales.order_status AS ENUM ('new','shipped');
+CREATE TYPE old_stuff.mood AS ENUM ('ok','bad');
+CREATE SEQUENCE sales.invoice_no START WITH 1 INCREMENT BY 1;
+CREATE FUNCTION public.vat(amount numeric) RETURNS numeric LANGUAGE sql IMMUTABLE AS $$ SELECT amount * 0.18 $$;
+CREATE FUNCTION public.ret_change(p_id integer) RETURNS integer LANGUAGE sql AS $$ SELECT p_id $$;
+CREATE FUNCTION old_stuff.f() RETURNS old_stuff.mood LANGUAGE sql AS $$ SELECT 'ok'::old_stuff.mood $$;
+CREATE TABLE public.customers (id serial PRIMARY KEY, name varchar(100), legacy_code text);
+CREATE INDEX ix_legacy ON public.customers (legacy_code);
+CREATE TABLE old_stuff.junk (id integer PRIMARY KEY, m old_stuff.mood DEFAULT old_stuff.f(), customer_id integer REFERENCES public.customers(id));
+CREATE VIEW old_stuff.v_junk AS SELECT * FROM old_stuff.junk;
+CREATE TABLE public.type_change (id integer PRIMARY KEY, code varchar(20), note varchar(50) DEFAULT 'y', amount smallint, ident integer NOT NULL);
+CREATE VIEW public.v_type AS SELECT id, code, amount FROM public.type_change;
+CREATE VIEW public.v_type2 AS SELECT id, code::text AS c FROM public.v_type;
+CREATE VIEW public.v_only_target AS SELECT id, amount FROM public.type_change;
+INSERT INTO public.type_change VALUES (1,'42','n',3,7);
+CREATE TABLE public.pk_change (id integer CONSTRAINT pk_change_pkey PRIMARY KEY, tenant integer NOT NULL);

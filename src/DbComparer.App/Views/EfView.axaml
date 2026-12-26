@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DbComparer.App.ViewModels"
+             x:Class="DbComparer.App.Views.EfView" x:DataType="vm:EfViewModel" FontSize="13">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="page" Text="EF migration" Margin="0,0,0,10"/>
+    <Border DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,12">
+      <StackPanel Spacing="10">
+        <WrapPanel ItemSpacing="14" LineSpacing="8">
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="Migration projesi"/>
+            <Button Content="{Binding ProjectPath, TargetNullValue='Klasör seç…'}" ToolTip.Tip="{Binding ProjectPath}" Command="{Binding PickProjectCommand}" MaxWidth="300"/></StackPanel>
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="Başlangıç projesi (farklıysa)"/>
+            <StackPanel Orientation="Horizontal"><Button Content="{Binding StartupPath, TargetNullValue='Aynı proje'}" ToolTip.Tip="{Binding StartupPath}" Command="{Binding PickStartupCommand}" MaxWidth="260"/>
+              <Button Classes="quiet" Content="Temizle" Command="{Binding ClearStartupCommand}" IsVisible="{Binding StartupPath, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel></StackPanel>
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="DbContext (birden çoksa)"/><TextBox Text="{Binding Context}" PlaceholderText="Otomatik" Width="150"/></StackPanel>
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="Geçici veritabanı sunucusu"/>
+            <ComboBox ItemsSource="{Binding ShadowServers}" SelectedItem="{Binding ShadowServer}" DisplayMemberBinding="{Binding Name, DataType=vm:EnvironmentVm}" Width="170"/></StackPanel>
+        </WrapPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="accent" Content="Migration durumunu kontrol et" Command="{Binding CheckCommand}"/>
+          <Button Command="{Binding ApplyPendingCommand}" ToolTip.Tip="EF projesini derleyip SQL'i üretir; önizleme ve onaydan sonra yukarıdaki hedefe uygular.">
+            <TextBlock Text="{Binding Main.Target.Name, StringFormat='Bekleyenleri uygula: {0}…', FallbackValue='Bekleyenleri uygula…'}"/></Button>
+          <Button Content="Elle yapılmış değişiklikleri ara…" Command="{Binding CheckDriftCommand}" ToolTip.Tip="Her ortamı, ona uygulanmış migration'lardan kurulan geçici bir veritabanıyla karşılaştırır."/>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+    <TabControl SelectedIndex="{Binding View}" Padding="0">
+      <TabItem Header="Migration durumu" FontSize="14">
+        <DockPanel Margin="0,10,0,0">
+          <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" FontWeight="SemiBold"/>
+          <TextBlock DockPanel.Dock="Bottom" Classes="warn" Text="{Binding Notes}" Margin="0,6,0,0"/>
+          <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" IsVisible="{Binding Rows.Count}" Margin="0,8,0,0" CanUserResizeColumns="True" CanUserSortColumns="False" GridLinesVisibility="Horizontal" BorderBrush="{DynamicResource Line}" BorderThickness="1"/>
+        </DockPanel>
+      </TabItem>
+      <TabItem Header="Elle değişiklikler" FontSize="14">
+        <DockPanel Margin="0,10,0,0">
+          <TextBlock DockPanel.Dock="Top" Text="{Binding DriftSummary, TargetNullValue=''}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock DockPanel.Dock="Top" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !DriftSummary.Length}" Text="Her ortamı, ona uygulanmış migration'lardan kurulan geçici bir veritabanıyla karşılaştırır. Migration'lardan gelmeyen her fark burada listelenir."/>
+          <TextBlock DockPanel.Dock="Bottom" Classes="warn" Text="{Binding DriftNotes}" Margin="0,6,0,0"/>
+          <Grid ColumnDefinitions="400,14,*" Margin="0,8,0,0" IsVisible="{Binding Drifts.Count}">
+            <ListBox ItemsSource="{Binding Drifts}" SelectedItem="{Binding SelectedDrift}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:DriftVm">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                      <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" Text="{Binding Environment}" FontWeight="SemiBold"/><TextBlock Classes="muted" Text="{Binding Kind}"/></StackPanel></StackPanel>
+                    <Border Grid.Column="1" Classes="badge" Classes.add="{Binding IsAdded}" Classes.del="{Binding IsRemoved}"><TextBlock Text="{Binding State}"/></Border>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <GridSplitter Grid.Column="1" Background="Transparent"/>
+            <DockPanel Grid.Column="2" DataContext="{Binding SelectedDrift}" x:DataType="vm:DriftVm" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Border DockPanel.Dock="Top" Classes="card" Padding="12,8" Margin="0,0,0,8" IsVisible="{Binding HasDetails}"><SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap"/></Border>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" Margin="4,0,0,4"><TextBlock Classes="muted" Text="Migration'lara göre olması gereken"/><TextBlock Grid.Column="1" Classes="muted" Text="Ortamdaki gerçek hali"/></Grid>
+              <ListBox Classes="code" ItemsSource="{Binding Lines}" BorderBrush="{DynamicResource Line}" BorderThickness="1" FontFamily="{StaticResource Mono}" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:DiffLine">
+                <Grid ColumnDefinitions="*,2,*">
+                  <Border Classes.add="{Binding LeftAdd}" Classes.none="{Binding LeftNone}" Padding="4,1"><Grid ColumnDefinitions="34,*"><TextBlock Classes="muted" Text="{Binding LeftNo}"/><TextBlock Grid.Column="1" Text="{Binding Left}" TextWrapping="Wrap"/></Grid></Border>
+                  <Border Grid.Column="2" Classes.del="{Binding RightDel}" Classes.none="{Binding RightNone}" Padding="4,1"><Grid ColumnDefinitions="34,*"><TextBlock Classes="muted" Text="{Binding RightNo}"/><TextBlock Grid.Column="1" Text="{Binding Right}" TextWrapping="Wrap"/></Grid></Border>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Grid>
+        </DockPanel>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>
