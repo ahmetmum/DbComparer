@@ -235,7 +235,14 @@ public static partial class SchemaComparer
         foreach (var k in t.Constraints) tk.TryAdd(k.MatchKey, k);
         foreach (var k in s.Constraints)
         {
-            if (!tk.Remove(k.MatchKey, out var old))
+            // Tabloda tek birincil anahtar olur: adı ya da kolonları değişse de eskisi silinmeden yenisi eklenemez.
+            if (!tk.Remove(k.MatchKey, out var old) && k.Kind == ConstraintKind.PrimaryKey && tk.FirstOrDefault(x => x.Value.Kind == ConstraintKind.PrimaryKey) is { Value: not null } pk)
+            {
+                tk.Remove(pk.Key);
+                list.Add(new() { Type = ChangeType.ReplaceConstraint, Description = L.F($"Kısıtı değiştir: {k.Name}"), SourceConstraint = k, TargetConstraint = pk.Value,
+                    Warning = L.T("Hedefteki veri yeni kısıta uymuyorsa hata verir.") });
+            }
+            else if (old == null)
                 list.Add(new() { Type = ChangeType.AddConstraint, Description = L.F($"Kısıt ekle: {d.ConstraintSql(k)}"), SourceConstraint = k,
                     Warning = L.T("Hedefteki veri kısıta uymuyorsa hata verir.") });
             else if (k.Definition != old.Definition)

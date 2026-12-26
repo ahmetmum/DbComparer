@@ -44,4 +44,4 @@ Dokümanlar değişince HTML'lerini `docs\build.ps1` üretir.
 Yeni sürüm: `git tag v0.4.0` ve `git push origin v0.4.0`. GitHub Actions kurulum dosyasını üretir, kurup açarak dener ve Releases'a koyar.
 
 ## Lisans
-[MIT](LICENSE). Veritabanı simgeleri bu uygulama için çizildi, üreticilerin logoları değildir; adlar ve markalar sahiplerine aittir. Oracle sürücüsü (`Oracle.ManagedDataAccess.Core`) kendi [Oracle lisansıyla](https://www.oracle.com/downloads/licenses/oracle-free-license.html) dağıtılır.
+[MIT](LICENSE). Veritabanı simgeleri bu uygulama için çizildi, üreticilerin logoları değildir; adlar ve markalar sahiplerine aittir. Oracle sürücüsü (`Oracle.ManagedDataAccess.Core`) kendi lisansıyla dağıtılır; metni kurulumdaki `licenses` klasöründedir.

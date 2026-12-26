@@ -14,9 +14,9 @@ blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:
 </style></head><body><nav><b>DbComparer</b><a class="on" href="KULLANIM.html">Kullanım</a><div class="toc"><a href="#workspace-ve-ortamlar">1. Workspace ve ortamlar</a><a href="#yon">2. Yön</a><a href="#ortam-ozeti">3. Ortam özeti</a><a href="#sema-farklar">4. Şema farkları</a><a href="#veri-farklar">5. Veri farkları</a><a href="#onizleme-ve-uygulama">6. Önizleme ve uygulama</a><a href="#ef-migration">7. EF migration</a><a href="#otomatik-aktarlmayanlar">Otomatik aktarılmayanlar</a><a href="#sk-karslaslan-durumlar">Sık karşılaşılan durumlar</a></div><a href="KURULUM.html">Kurulum</a><a href="MIMARI.html">Mimari</a></nav><main>
 <h1 id="kullanm-klavuzu">Kullanım kılavuzu</h1>
 <h2 id="workspace-ve-ortamlar">1. Workspace ve ortamlar</h2>
-<p><strong>Yeni workspace</strong> ile bir ad ve veritabanı motoru seç. Bir workspace'teki tüm ortamlar aynı motoru kullanır. Soldaki <strong>Ekle</strong> ile bağlantıları gir ve <strong>Bağlantıyı dene</strong> ile kontrol et.</p>
+<p><strong>Yeni workspace</strong> ile bir ad ve veritabanı motoru seç. Bir workspace'teki tüm ortamlar aynı motoru kullanır; motorun simgesi üst çubukta ve her ortamın yanında görünür, köşesindeki nokta ortamın rengidir. Soldaki <strong>Ekle</strong> ile bağlantıları gir ve <strong>Bağlantıyı dene</strong> ile kontrol et.</p>
 <p>Bilgileri kaydedince ortam keşfedilir: sunucu sürümü, boyut, tablo sayısı, kullanıcı, yetkiler ve EF geçmişinin varlığı okunur. Özet, ortam listesinde ve akış kartında görünür; ayrıntı için üzerine gel. Sonradan yenilemek için ortamın <strong>⋯ → Keşfet</strong> menüsünü kullan. Sunucu sürümleri farklıysa ortam özetinde uyarı çıkar.</p>
-<p>Nesne listelerinde ad önündeki renkli etiket türü gösterir: TABLE, VIEW, MVIEW (materialized view), SP (prosedür), FUNC, TRIG, SEQ, TYPE, SCHEMA, ROLE, EXT, GRANT (yetki). Şema adı soluk, nesne adı koyu yazılır.</p>
+<p>Nesne listelerinde ad önündeki renkli etiket türü gösterir: TABLE, VIEW, MVIEW (materialized view), SP (prosedür), FUNC, PKG ve BODY (Oracle paketi ve gövdesi), TRIG, SEQ, TYPE, SCHEMA, ROLE, EXT, GRANT (yetki). Şema adı soluk, nesne adı koyu yazılır.</p>
 <p>Ortamlar adlarına göre <strong>dev → test → qa → prod</strong> sırasına dizilir ve renklendirilir. <code>uat</code>, <code>staging</code> ve <code>preprod</code> da qa aşamasına girer. Canlı ortamda <strong>Prod ortamı</strong> kutusunu mutlaka işaretle: yazma onayını adın değil bu kutu açar.</p>
 <p><code>.dbcmp</code> dosyasını ekiple paylaşabilirsin; parola içermez, herkes kendi parolasını girer.</p>
 <h3 id="sema-anlk-goruntusu">Şema anlık görüntüsü</h3>
@@ -100,7 +100,7 @@ blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:
 <p><img src="../img/onizleme.png" alt="Önizleme" /></p>
 <p><strong>SQL'i önizle…</strong> çalışacak SQL'i ve uyarıları gösterir. Buradan <code>.sql</code> olarak kaydedebilir ya da uygulayabilirsin. Prod hedefte ortam adını elle yazman gerekir.</p>
 <p>Uygulamadan önce geri alma dosyası kaydedilir. İşlem tek transaction'dır; hata olursa tümü geri alınır. Tek istisna, PostgreSQL enum'larına eklenen değerlerdir: onlar önce ve ayrı kaydedilir.</p>
-<p><strong>MySQL / MariaDB farklıdır:</strong> bu sunucular yapısal değişiklikleri geri alamaz. Şema aktarımı ortada hata verirse önceki ifadeler kalır; uygulama kaçının uygulandığını söyler ve geri alma dosyasını yine hazırlar. Veri aktarımı orada da tek işlemdir.</p>
+<p><strong>MySQL, MariaDB ve Oracle farklıdır:</strong> bu sunucular yapısal değişiklikleri geri alamaz. Şema aktarımı ortada hata verirse önceki ifadeler kalır; uygulama kaçının uygulandığını söyler ve geri alma dosyasını yine hazırlar. Veri aktarımı orada da tek işlemdir.</p>
 <blockquote>
 <p>Şema geri alma dosyası yapıyı geri getirir, silinen veriyi getirmez. Veri geri alma dosyası gerçek satırları içerir; paylaşırken dikkat et. Prod'a aktarmadan önce veritabanının yedeğini al.</p>
 </blockquote>
@@ -140,6 +140,9 @@ blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:
 <li><strong>Uyarı olarak listelenir:</strong> RLS politikaları, aggregate'ler, CLR ve şifreli modüller, XML/spatial index'ler.</li>
 <li><strong>Karşılaştırılmaz:</strong> açıklamalar (MySQL kolon açıklamaları hariç), nesne sahipliği, synonym.</li>
 <li><strong>MySQL / MariaDB:</strong> kullanıcı yetkileri, event'ler, tablo motoru ve bölümlenmiş tablolar aktarılmaz. View ve prosedürlerin DEFINER bilgisi taşınmaz; aktaran kullanıcı sahip olur.</li>
+<li><strong>Oracle:</strong> tek şema karşılaştırılır; ortam bilgilerindeki <strong>Şema</strong> boşsa kullanıcının kendi şemasıdır. Şema adı ortamlar arasında farklı olabilir. Yetkiler, synonym'ler, tablespace ve depolama ayarları aktarılmaz; bölümlenmiş, IOT, cluster ve external tablolar yalnızca uyarı olarak görünür.</li>
+<li><strong>Oracle'da kolon tipi:</strong> dolu kolonun tipi değişiyor ya da daralıyorsa veri yeni kolona kopyalanır ve kolon tablonun sonuna geçer; önizlemede uyarı çıkar.</li>
+<li><strong>Oracle'da <code>GENERATED ALWAYS</code> identity:</strong> bu tablolara satır eklenemez; önce kolonu <code>BY DEFAULT</code> yap.</li>
 </ul>
 <h2 id="sk-karslaslan-durumlar">Sık karşılaşılan durumlar</h2>
 <table>

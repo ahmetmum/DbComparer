@@ -81,6 +81,15 @@ public class SchemaTests(ITestOutputHelper log)
     }
 
     [DbTheory, ClassData(typeof(Engines))]
+    public async Task Birincil_anahtar_varsayilan_secimle_degisir(DbEngine e)
+    {
+        await using var a = await TestDb.CreateAsync(e, "CREATE TABLE t (id int NOT NULL, b int NOT NULL, PRIMARY KEY (b))");
+        await using var b = await TestDb.CreateAsync(e, "CREATE TABLE t (id int NOT NULL, b int NOT NULL, PRIMARY KEY (id))");
+        await Deploy(a, b, false);
+        Assert.Empty(await Remaining(a, b));
+    }
+
+    [DbTheory, ClassData(typeof(Engines))]
     public async Task Snapshot_json_gidis_donus(DbEngine e)
     {
         await using var dev = await TestDb.CreateAsync(e, Sql(e, "dev"));

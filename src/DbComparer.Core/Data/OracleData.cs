@@ -179,6 +179,25 @@ static partial class OracleData
         IEnumerable<Func<Block, string>> Delete(DataScriptBuilder.Work w, bool isLate) =>
             deletes[w].Where(r => late.Contains(r) == isLate).Select(r => (Func<Block, string>)(b => $"DELETE FROM {d.Name(w.Diff.Spec.Target)} WHERE {Where(w.Diff.Spec, r, b)}"));
 
+        // Birbirine bakan silinecek satırların bağı önce koparılır.
+        var position = new Dictionary<string?[], int>();
+        foreach (var isLate in new[] { false, true })
+            foreach (var w in Enumerable.Reverse(order))
+                foreach (var r in deletes[w].Where(r => late.Contains(r) == isLate)) position[r] = position.Count;
+        var cut = new Dictionary<string?[], (DataScriptBuilder.Work w, HashSet<int> cols)>();
+        foreach (var (t, k) in fks.Where(f => f.k.RefSchema == "" && !f.k.Deferrable))
+            if (order.FirstOrDefault(w => w.Diff.Spec.Key == t.Key) is { } child && order.FirstOrDefault(w => w.Diff.Spec.Target.Name == k.RefTable) is { } parent
+                && Index(child.Diff.Spec, k.Columns) is { } ci && Index(parent.Diff.Spec, k.RefColumns) is { } pi && ci.All(i => child.Diff.Spec.Columns[i].Nullable))
+            {
+                var at = deletes[parent].Where(r => Tuple(r, pi) != null).GroupBy(r => Tuple(r, pi)!).ToDictionary(g => g.Key, g => position[g.First()]);
+                foreach (var r in deletes[child].Where(r => Tuple(r, ci) is { } x && at.TryGetValue(x, out var p) && p < position[r]))
+                {
+                    if (!cut.TryGetValue(r, out var x)) cut[r] = x = (child, []);
+                    x.cols.UnionWith(ci);
+                }
+            }
+        Emit(cut.Select(c => (Func<Block, string>)(b =>
+            $"UPDATE {d.Name(c.Value.w.Diff.Spec.Target)} SET {string.Join(", ", c.Value.cols.Select(i => $"{d.Quote(c.Value.w.Diff.Spec.Columns[i].Name)} = NULL"))} WHERE {Where(c.Value.w.Diff.Spec, c.Key, b)}")), sql);
         foreach (var w in Enumerable.Reverse(order)) Emit(Delete(w, false), sql);
         foreach (var w in order.Where(inserts.ContainsKey))
         {

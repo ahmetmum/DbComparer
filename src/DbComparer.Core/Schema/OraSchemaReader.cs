@@ -93,54 +93,56 @@ static partial class OraSchemaReader
     /// <returns>Kısıtların dayandığı index'ler; kısıtla birlikte oluştukları için ayrıca listelenmezler.</returns>
     static async Task<HashSet<string>> ReadConstraints(DbConnection c, Dictionary<string, TableDef> tables, string owner, string me, Func<string, string> local, CancellationToken ct)
     {
-        var columns = new Dictionary<string, List<string>>();
-        // FK başka şemadaki bir anahtara da bakabilir.
-        await QueryAsync(c, $"""
-            SELECT c.owner, c.constraint_name, c.column_name FROM all_cons_columns c WHERE c.owner={me}
-               OR (c.owner, c.constraint_name) IN (SELECT k.r_owner, k.r_constraint_name FROM all_constraints k WHERE k.owner={me} AND k.constraint_type='R' AND k.r_owner<>{me})
-            ORDER BY c.owner, c.constraint_name, c.position
-            """, r =>
+        // Katalog view'larını sunucuda birleştirmek büyük sözlükte saniyeler sürer; burada birleştirilir.
+        var columns = new Dictionary<string, (string table, List<string> cols)>();
+        Task Columns(string where) => QueryAsync(c, $"SELECT owner, constraint_name, table_name, column_name FROM all_cons_columns WHERE {where} ORDER BY owner, constraint_name, position", r =>
         {
             var key = r.Str(0) + "." + r.Str(1);
-            if (!columns.TryGetValue(key, out var l)) columns[key] = l = [];
-            l.Add(r.Str(2));
+            if (!columns.TryGetValue(key, out var x)) columns[key] = x = (r.Str(2), []);
+            x.cols.Add(r.Str(3));
         }, ct);
-        var backing = new HashSet<string>();
+        await Columns($"owner={me}");
+        var rows = new List<string?[]>();
         await QueryAsync(c, $"""
-            SELECT k.table_name, k.constraint_name, k.constraint_type, k.generated, k.deferrable, k.deferred, k.status, k.validated, k.delete_rule,
-              k.r_owner, p.table_name, k.r_constraint_name, k.index_name, k.search_condition
-            FROM all_constraints k LEFT JOIN all_constraints p ON p.owner=k.r_owner AND p.constraint_name=k.r_constraint_name AND k.constraint_type='R'
-            WHERE k.owner={me} AND k.constraint_type IN ('P','U','C','R') ORDER BY k.table_name, k.constraint_name
-            """, r =>
+            SELECT table_name, constraint_name, constraint_type, generated, deferrable, deferred, status, validated, delete_rule, r_owner, r_constraint_name, index_name, search_condition
+            FROM all_constraints WHERE owner={me} AND constraint_type IN ('P','U','C','R') ORDER BY table_name, constraint_name
+            """, r => rows.Add([.. Enumerable.Range(0, 13).Select(r.StrN)]), ct);
+        // FK başka şemadaki bir anahtara da bakabilir.
+        foreach (var g in rows.Where(r => r[9] != null && r[9] != owner).GroupBy(r => r[9]!))
+            foreach (var part in g.Select(r => SqlDialect.Oracle.Literal(r[10]!)).Distinct().Chunk(500))
+                await Columns($"owner={SqlDialect.Oracle.Literal(g.Key)} AND constraint_name IN ({string.Join(", ", part)})");
+        var backing = new HashSet<string>();
+        foreach (var r in rows)
         {
-            if (!tables.TryGetValue(r.Str(0), out var t)) return;
-            var cols = columns.GetValueOrDefault(owner + "." + r.Str(1)) ?? [];
+            if (!tables.TryGetValue(r[0]!, out var t)) continue;
+            var cols = columns.GetValueOrDefault(owner + "." + r[1]).cols ?? [];
             var list = string.Join(", ", cols.Select(Q));
-            if (r.StrN(12) is { } index) backing.Add(index);
-            var k = new ConstraintDef { Name = r.Str(1), IsSystemNamed = r.Str(3) == "GENERATED NAME", Columns = cols, Deferrable = r.Str(4) == "DEFERRABLE", IsDisabled = r.Str(6) == "DISABLED" };
-            switch (r.Str(2))
+            if (r[11] is { } index) backing.Add(index);
+            var k = new ConstraintDef { Name = r[1]!, IsSystemNamed = r[3] == "GENERATED NAME", Columns = cols, Deferrable = r[4] == "DEFERRABLE", IsDisabled = r[6] == "DISABLED" };
+            switch (r[2])
             {
                 case "P": (k.Kind, k.Definition) = (ConstraintKind.PrimaryKey, $"PRIMARY KEY ({list})"); break;
                 case "U": (k.Kind, k.Definition) = (ConstraintKind.Unique, $"UNIQUE ({list})"); break;
                 case "C":
-                    var text = local(r.Str(13));
+                    var text = local(r[12]!);
                     // NOT NULL da burada CHECK olarak durur; kolonun kendisinde zaten var.
-                    if (cols.Count == 1 && text == $"{Q(cols[0])} IS NOT NULL" && !t.Columns.First(x => x.Name == cols[0]).Nullable) return;
+                    if (cols.Count == 1 && text == $"{Q(cols[0])} IS NOT NULL" && !t.Columns.First(x => x.Name == cols[0]).Nullable) continue;
                     (k.Kind, k.Definition) = (ConstraintKind.Check, $"CHECK ({text})");
                     break;
                 default:
-                    if (r.StrN(10) == null) return; // başvurulan tablo görülemiyor
+                    var target = columns.GetValueOrDefault(r[9] + "." + r[10]);
+                    if (target.cols == null) continue; // başvurulan tablo görülemiyor
                     k.Kind = ConstraintKind.ForeignKey;
-                    (k.RefSchema, k.RefTable, k.RefColumns) = (r.Str(9) == owner ? "" : r.Str(9), r.Str(10), [.. columns.GetValueOrDefault(r.Str(9) + "." + r.Str(11)) ?? []]);
-                    k.Cascades = r.Str(8) is "CASCADE" or "SET NULL";
-                    k.Definition = $"FOREIGN KEY ({list}) REFERENCES {SqlDialect.Oracle.Name(k.RefSchema, k.RefTable)} ({string.Join(", ", k.RefColumns.Select(Q))}){(k.Cascades ? " ON DELETE " + r.Str(8) : "")}";
+                    (k.RefSchema, k.RefTable, k.RefColumns) = (r[9] == owner ? "" : r[9]!, target.table, [.. target.cols]);
+                    k.Cascades = r[8] is "CASCADE" or "SET NULL";
+                    k.Definition = $"FOREIGN KEY ({list}) REFERENCES {SqlDialect.Oracle.Name(k.RefSchema, k.RefTable)} ({string.Join(", ", k.RefColumns.Select(Q))}){(k.Cascades ? " ON DELETE " + r[8] : "")}";
                     break;
             }
-            if (k.Deferrable) k.Definition += r.Str(5) == "DEFERRED" ? " DEFERRABLE INITIALLY DEFERRED" : " DEFERRABLE";
+            if (k.Deferrable) k.Definition += r[5] == "DEFERRED" ? " DEFERRABLE INITIALLY DEFERRED" : " DEFERRABLE";
             if (k.IsDisabled) k.Definition += " DISABLE";
-            else if (r.Str(7) == "NOT VALIDATED") (k.IsNotTrusted, k.Definition) = (true, k.Definition + " ENABLE NOVALIDATE");
+            else if (r[7] == "NOT VALIDATED") (k.IsNotTrusted, k.Definition) = (true, k.Definition + " ENABLE NOVALIDATE");
             t.Constraints.Add(k);
-        }, ct);
+        }
         return backing;
     }
 

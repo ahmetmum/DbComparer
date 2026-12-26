@@ -44,6 +44,7 @@ jobs:
           if ($p.ExitCode) { throw "kurulum: $($p.ExitCode)" }
           $dir = "$env:LOCALAPPDATA\Programs\DbComparer"
           if (-not (Test-Path "$dir\docs\html\KULLANIM.html")) { throw 'HTML kılavuz yok' }
+          if (-not (Test-Path "$dir\licenses\Oracle.ManagedDataAccess.Core.txt")) { throw 'Oracle lisansı yok' }
           & tests/scheduled-check.ps1 "$dir\DbComparer.exe"
           $app = Start-Process "$dir\DbComparer.exe" -PassThru
           for ($i = 0; $i -lt 30 -and -not $app.MainWindowTitle; $i++) { Start-Sleep 1; $app.Refresh() }

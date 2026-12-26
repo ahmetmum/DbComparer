@@ -11,7 +11,7 @@
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageReference Include="MySqlConnector" Version="3.1.0" />
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.401" GeneratePathProperty="true" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
   </ItemGroup>
@@ -24,4 +24,8 @@
     <InternalsVisibleTo Include="DbComparer.UiTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Lisansı, metninin dağıtıma eklenmesini şart koşar. -->
+    <Content Include="$(PkgOracle_ManagedDataAccess_Core)\LICENSE.txt" Link="licenses\Oracle.ManagedDataAccess.Core.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
