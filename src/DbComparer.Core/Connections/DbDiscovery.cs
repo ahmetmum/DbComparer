@@ -17,12 +17,15 @@ public sealed record DbInfo
     public required bool CanCreateDatabase { get; init; }
     public required bool ReadOnly { get; init; }
     public required bool HasEfHistory { get; init; }
+    public IReadOnlyList<Migrations.MigrationTool> MigrationTools { get; init; } = [];
 
     public int Major => int.TryParse(Version.Split('.')[0], out var n) ? n : 0;
     /// <summary>Azure SQL sürüm numarası sabit 12'dir; ürün sürümüyle karşılaştırılamaz.</summary>
     public bool IsAzure => Product.StartsWith("Azure", StringComparison.Ordinal);
     public string Size => SizeBytes >= 1L << 30 ? (SizeBytes / (double)(1L << 30)).ToString("0.#", L.Culture) + " GB" : (SizeBytes / (double)(1L << 20)).ToString("0.#", L.Culture) + " MB";
     public string Short => L.F($"{Product} · {Tables} tablo · {Size}");
+
+    List<string> Tools => [.. HasEfHistory ? ["EF Core"] : Array.Empty<string>(), .. MigrationTools.Select(t => t.ToString())];
 
     public string Details
     {
@@ -36,7 +39,7 @@ public sealed record DbInfo
                 L.F($"Kullanıcı: {User}"),
                 CanChangeSchema ? L.T("Şemayı değiştirebilir") : L.T("Şemayı değiştiremez; yalnızca karşılaştırma için uygun olabilir"),
                 CanCreateDatabase ? L.T("Geçici veritabanı açabilir (elle değişiklik denetimi için)") : L.T("Geçici veritabanı açamaz (elle değişiklik denetimi bu sunucuda çalışmaz)"),
-                HasEfHistory ? L.T("EF Core migration geçmişi var") : L.T("EF Core migration geçmişi yok"),
+                Tools.Count > 0 ? L.F($"Migration geçmişi: {string.Join(", ", Tools)}") : L.T("Migration geçmişi yok (EF Core, Flyway, Liquibase)"),
             };
             l.AddRange(Warnings.Select(w => "⚠ " + w));
             return string.Join("\n", l);
@@ -120,6 +123,7 @@ public static class DbDiscovery
             Product = pg ? $"PostgreSQL {version}" : my ? $"{(v[0].Contains("MariaDB", StringComparison.OrdinalIgnoreCase) ? "MariaDB" : "MySQL")} {version}" : ora ? "Oracle " + (System.Text.RegularExpressions.Regex.Match(v[1], @"\b\d+(?:c|g|ai)\b") is { Success: true } m ? m.Value : version.Split('.')[0]) : MsProduct(v[1], version),
             Edition = pg || my || ora ? v[1] : v[10],
             CanChangeSchema = v[6] == "1", CanCreateDatabase = v[7] == "1", ReadOnly = v[8] == "1", HasEfHistory = v[9] == "1",
+            MigrationTools = await Migrations.MigrationHistories.DetectAsync(c, k.Engine, ct),
         };
     }
 

@@ -31,7 +31,7 @@ public static partial class EfMigrations
         var found = new List<(string schema, string table)>();
         await DbConnector.QueryAsync(c,
             k.Engine == DbEngine.Oracle ? "SELECT '', table_name FROM all_tables WHERE owner = SYS_CONTEXT('USERENV','CURRENT_SCHEMA') AND LOWER(table_name) IN ('__efmigrationshistory','__ef_migrations_history')" :
-            "SELECT table_schema, table_name FROM information_schema.tables WHERE lower(table_name) IN ('__efmigrationshistory','__ef_migrations_history')" + (k.Engine == DbEngine.MySql ? " AND table_schema = DATABASE()" : "") + " ORDER BY 1",
+            "SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE LOWER(TABLE_NAME) IN ('__efmigrationshistory','__ef_migrations_history')" + (k.Engine == DbEngine.MySql ? " AND table_schema = DATABASE()" : "") + " ORDER BY 1",
             r => found.Add((r.Str(0), r.Str(1))), ct);
         if (found.Count == 0) return null;
         var applied = new Dictionary<string, string>();

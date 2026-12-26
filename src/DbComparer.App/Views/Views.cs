@@ -115,6 +115,18 @@ static class Columns
         return p;
     }
 
+    static DockPanel Named(MatrixRow r)
+    {
+        var p = new DockPanel { HorizontalSpacing = 2 };
+        var tool = new TextBlock { Text = r.Kind, Width = 66, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        tool.Classes.Add("muted");
+        p.Children.Add(tool);
+        var name = Text(r.Name);
+        ToolTip.SetTip(name, r.Name);
+        p.Children.Add(name);
+        return p;
+    }
+
     public static Border Badge(string s, bool add, bool del)
     {
         var b = new Border { Child = new TextBlock { Text = s }, Margin = new Thickness(6, 2), HorizontalAlignment = HorizontalAlignment.Left };
@@ -128,7 +140,7 @@ static class Columns
     public static void Matrix(DataGrid grid, List<string> envs, bool showKind)
     {
         grid.Columns.Clear();
-        grid.Columns.Add(Make<MatrixRow>(showKind ? L.T("Nesne") : "Migration", r => r.Key is { } k ? Object(k) : Text(r.Name), 480));
+        grid.Columns.Add(Make<MatrixRow>(showKind ? L.T("Nesne") : "Migration", r => r.Key is { } k ? Object(k) : Named(r), 480));
         for (var i = 0; i < envs.Count; i++)
         {
             var n = i;

@@ -209,6 +209,8 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
         var script = SchemaScriptBuilder.Build(cmp);
         if (cmp.Target.Tables.Any(t => t.Name == Core.Ef.EfMigrations.HistoryTable))
             script.Warnings.Insert(0, L.F($"'{p[1].env.Name}' EF Core migration'ları ile yönetiliyor. Şemayı buradan değiştirmek migration geçmişini güncellemez; sonraki 'database update' çakışabilir."));
+        foreach (var tool in cmp.Target.Tables.Select(Core.Migrations.MigrationHistories.ToolOf).OfType<Core.Migrations.MigrationTool>().Distinct())
+            script.Warnings.Insert(0, L.F($"'{p[1].env.Name}' {tool} ile yönetiliyor. Şemayı buradan değiştirmek {tool} geçmişini güncellemez; sonraki migration çakışabilir."));
         var before = cmp.OriginalTarget.ToJson();
         var ok = await main.Deploy(L.T("Şema aktarımı"), script, p[0].env.Name, p[1].env, p[1].k, async ct =>
         {

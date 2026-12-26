@@ -87,7 +87,23 @@ Uygulamadan önce geri alma dosyası kaydedilir. İşlem tek transaction'dır; h
 
 > Şema geri alma dosyası yapıyı geri getirir, silinen veriyi getirmez. Veri geri alma dosyası gerçek satırları içerir; paylaşırken dikkat et. Prod'a aktarmadan önce veritabanının yedeğini al.
 
-## 7. EF migration
+## 7. Migration
+**Durumu kontrol et**, her ortamın migration geçmişini okuyup yan yana gösterir. EF Core, Flyway ve Liquibase kendiliğinden tanınır; Java kurmak gerekmez.
+
+| Araç | Okunan tablo | Neleri gösterir |
+|---|---|---|
+| EF Core | `__EFMigrationsHistory` | Bekleyen, atlanmış, kodda olmayan |
+| Flyway | `flyway_schema_history` | Eksik, atlanmış, içeriği farklı, hatalı |
+| Liquibase | `DATABASECHANGELOG` | Eksik, içeriği farklı |
+
+- Flyway ve Liquibase tabloları kolonlarından tanınır; adını değiştirdiysen de bulunur.
+- **farklı:** aynı migration'ın sağlaması ortamlar arasında tutmuyor; uygulandıktan sonra değiştirilmiş olabilir.
+- **baseline:** Flyway devreye girmeden önce var olan kısım; eksik sayılmaz.
+- **mark_ran:** Liquibase bu changeset'i çalıştırmadan uygulanmış saymış.
+- Karşılaştırma yalnızca veritabanları arasındadır; Java projesindeki dosyalar okunmaz. Hiçbir ortamda çalışmamış migration görünmez.
+- Flyway ve Liquibase'de bekleyenleri uygulama kendi araçlarına bırakılmıştır.
+
+### EF Core
 Migration'ların bulunduğu proje klasörünü seç. API ya da Web projen ayrıysa başlangıç projesini, birden çok context varsa DbContext adını da gir.
 
 | Düğme | Ne yapar | Projeyi derler mi |

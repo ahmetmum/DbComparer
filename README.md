@@ -11,7 +11,7 @@ Bir uygulamanın **dev → test → qa → prod** veritabanlarını karşılaşt
 | Doküman | İçerik |
 |---|---|
 | [Kurulum](docs/KURULUM.md) | Setup, kaynak koddan çalıştırma, gereken veritabanı yetkileri |
-| [Kullanım kılavuzu](docs/KULLANIM.md) | Workspace, şema, veri ve EF migration ekranları |
+| [Kullanım kılavuzu](docs/KULLANIM.md) | Workspace, şema, veri ve migration ekranları |
 | [Teknik mimari](docs/MIMARI.md) | Bileşenler, topoloji, aktarım akışı, güvenlik |
 
 Aynı dokümanlar HTML olarak [docs/html](docs/html) klasöründe ve kurulumun içinde bulunur.
@@ -24,6 +24,7 @@ Aynı dokümanlar HTML olarak [docs/html](docs/html) klasöründe ve kurulumun i
 - **Maskeleme:** prod'dan dev'e taşırken e-posta, ad, telefon gibi alanlar sahte değerle değişir.
 - **Şema anlık görüntüsü:** şemayı dosyaya alıp sonradan ya da bağlantısız karşılaştırma.
 - **HTML rapor ve zamanlanmış kontrol:** farklar değişince haber verir.
+- **Flyway ve Liquibase:** geçmiş tablolarını ortamlar arasında karşılaştırma; eksik, atlanmış, içeriği farklı ve yarıda kalan migration'lar.
 - **EF Core:** hangi migration nerede uygulanmış, bekleyenleri uygulama, elle yapılmış değişiklikleri bulma.
 - **Ortam keşfi:** bağlantıyı girince sunucu sürümü, boyut ve yetkiler okunur; farklı sürümler için uyarır.
 - **Türkçe ve İngilizce arayüz.** Çalışmak için internet gerekmez, veritabanlarına ağ erişimi yeter.

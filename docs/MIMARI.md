@@ -40,12 +40,13 @@ flowchart TB
     s["Schema<br/>katalog okuma, karşılaştırma"]
     d["Data<br/>akış halinde karşılaştırma"]
     e["Ef<br/>migration durumu, sapma, uygulama"]
+    mig["Migrations<br/>Flyway ve Liquibase geçmişi"]
     dep["Deploy<br/>script üretme, çalıştırma"]
     r["Reports<br/>HTML rapor, zamanlanmış kontrol"]
   end
-  vm --> w & s & d & e & dep & r
+  vm --> w & s & d & e & mig & dep & r
   r --> w & s
-  s & d & e & dep --> c
+  s & d & e & mig & dep --> c
   e --> s
 ```
 
@@ -56,6 +57,7 @@ flowchart TB
 | `Deploy` | Değişiklikleri bağımlılık sırasına dizer, tek transaction'da çalıştırır (MySQL ve Oracle'da yapısal ifadeler transaction dışıdır) |
 | `Reports` | Tek dosyalık HTML rapor; Windows Görev Zamanlayıcı ile çalışan kontrol |
 | `Ef` | Geçmiş tablosunu okur, `dotnet ef` ile SQL ürettirir, geçici veritabanıyla sapma bulur |
+| `Migrations` | Flyway ve Liquibase geçmiş tablolarını kolonlarından tanır, okur ve ortamlar arasında karşılaştırır |
 | `Workspaces` | `.dbcmp` dosyası, parola deposu, geri alma klasörü |
 
 ## Aktarım akışı

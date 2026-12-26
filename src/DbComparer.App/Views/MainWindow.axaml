@@ -62,7 +62,7 @@
           <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconOverview}"/><TextBlock Text="{v:T 'Ortam özeti'}"/></StackPanel></ListBoxItem>
           <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconSchema}"/><TextBlock Text="{v:T 'Şema'}"/></StackPanel></ListBoxItem>
           <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconData}"/><TextBlock Text="{v:T 'Veri'}"/></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconEf}"/><TextBlock Text="EF migration"/></StackPanel></ListBoxItem>
+          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconEf}"/><TextBlock Text="Migration"/></StackPanel></ListBoxItem>
       </ListBox>
       <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="10,22,0,2">
         <TextBlock Classes="muted" Text="{v:T 'Ortamlar'}" FontWeight="SemiBold" VerticalAlignment="Center"/>

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbComparer.Core.Connections;
 using DbComparer.Core.Ef;
+using DbComparer.Core.Migrations;
 using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
 
@@ -176,7 +177,7 @@ public sealed partial class EfViewModel(MainViewModel main) : ObservableObject
 {
     [ObservableProperty] List<MatrixRow> _rows = [];
     [ObservableProperty] List<string> _columns = [];
-    [ObservableProperty] string _summary = L.T("Her ortama hangi migration'ların uygulandığını gösterir. Salt okunurdur.");
+    [ObservableProperty] string _summary = L.T("EF Core, Flyway ve Liquibase migration'larının hangi ortamda uygulandığını gösterir. Salt okunurdur.");
     [ObservableProperty] string _notes = "";
     [ObservableProperty] List<DriftVm> _drifts = [];
     [ObservableProperty] DriftVm? _selectedDrift;
@@ -300,26 +301,60 @@ public sealed partial class EfViewModel(MainViewModel main) : ObservableObject
         if (conns.Count == 0) return;
         var folder = ProjectPath;
         HashSet<string>? code = null;
-        (EfHistory? h, string? error)[] r = [];
+        (EfHistory? ef, List<MigrationHistory> other, string? error)[] r = [];
         if (!await main.Run(L.T("Migration geçmişi okunuyor…"), async ct =>
             {
                 if (folder != null) code = EfMigrations.ScanProject(folder, main.Workspace?.EfContext);
                 r = await Task.WhenAll(conns.Select(async c =>
                 {
-                    try { return (await EfMigrations.ReadHistoryAsync(c.k, ct), (string?)null); }
-                    catch (Exception e) when (!ct.IsCancellationRequested) { return (null, e.Message); }
+                    try { return (await EfMigrations.ReadHistoryAsync(c.k, ct), await MigrationHistories.ReadAsync(c.k, ct), (string?)null); }
+                    catch (Exception e) when (!ct.IsCancellationRequested) { return (null, new List<MigrationHistory>(), e.Message); }
                 }));
             })) return;
-        var rows = EfMigrations.Compare(code, [.. r.Select(x => x.h)]);
+        var ef = EfMigrations.Compare(code, [.. r.Select(x => x.ef)]);
+        var other = MigrationHistories.Compare([.. r.Select(x => x.other)]);
+        var tools = Enum.GetValues<MigrationTool>().Where(t => r.Any(x => x.other.Any(h => h.Tool == t))).ToList();
+        var usesEf = code != null || r.Any(x => x.ef != null);
         Columns = [.. code == null ? Array.Empty<string>() : [L.T("Kod")], .. conns.Select(c => c.env.Name), L.T("Durum")];
-        StatusCell Mark(bool? b) => b switch { true => new("✓", CellTone.Good), false => new(L.T("bekliyor"), CellTone.Mid), _ => new("–", CellTone.None) };
-        Rows = [.. rows.Select(x => new MatrixRow("Migration", x.Id, [
-            .. code == null ? Array.Empty<StatusCell>() : [x.InCode == true ? new("✓", CellTone.Good) : new(L.T("yok"), CellTone.Bad)],
-            .. x.Applied.Select(Mark),
-            new(x.Note, x.State switch { EfRowState.Synced => CellTone.Good, EfRowState.Pending => CellTone.Mid, _ => CellTone.Bad })]))];
-        Notes = string.Join("\n", conns.Zip(r, (c, x) => x.error != null ? $"{c.env.Name}: {x.error}" : x.h == null ? L.F($"{c.env.Name}: {EfMigrations.HistoryTable} tablosu yok") : null).Where(x => x != null));
-        int N(EfRowState s) => rows.Count(x => x.State == s);
-        Summary = rows.Count == 0 ? L.T("Hiç migration bulunamadı.") : L.F($"{rows.Count} migration · {N(EfRowState.Pending)} bekleyen · {N(EfRowState.OutOfOrder)} atlanmış") + (code == null ? "" : L.F($" · {N(EfRowState.MissingInCode)} kodda yok"));
+        StatusCell none = new("–", CellTone.None);
+        StatusCell Mark(bool? b) => b switch { true => new("✓", CellTone.Good), false => new(L.T("bekliyor"), CellTone.Mid), _ => none };
+        StatusCell Cell(MigrationCell? c) => c switch
+        {
+            null => none,
+            { State: AppliedState.Failed } => new(L.T("hata"), CellTone.Bad),
+            { State: AppliedState.Missing } => new(L.T("yok"), CellTone.Mid),
+            { Different: true } => new(L.T("farklı"), CellTone.Bad),
+            { State: AppliedState.Baseline } => new("baseline", CellTone.None),
+            { State: AppliedState.MarkedRan } => new("mark_ran", CellTone.None),
+            _ => new("✓", CellTone.Good),
+        };
+        Rows = [
+            .. ef.Select(x => new MatrixRow("EF Core", x.Id, [
+                .. code == null ? Array.Empty<StatusCell>() : [x.InCode == true ? new("✓", CellTone.Good) : new(L.T("yok"), CellTone.Bad)],
+                .. x.Applied.Select(Mark),
+                new(x.Note, x.State switch { EfRowState.Synced => CellTone.Good, EfRowState.Pending => CellTone.Mid, _ => CellTone.Bad })])),
+            .. other.Select(x => new MatrixRow(x.Tool.ToString(), x.Name, [
+                .. code == null ? Array.Empty<StatusCell>() : [none],
+                .. x.Cells.Select(Cell),
+                new(x.Note, x.State switch { MigrationRowState.Synced => CellTone.Good, MigrationRowState.Missing => CellTone.Mid, _ => CellTone.Bad })]))];
+        // Yalnızca kullanılan araçların eksik tablosu söylenir.
+        IEnumerable<string> Remarks(string env, EfHistory? h, List<MigrationHistory> o, string? error)
+        {
+            if (error != null) { yield return $"{env}: {error}"; yield break; }
+            if (usesEf && h == null) yield return L.F($"{env}: {EfMigrations.HistoryTable} tablosu yok");
+            foreach (var t in tools.Where(t => o.All(x => x.Tool != t))) yield return L.F($"{env}: {t} geçmişi yok");
+            foreach (var x in o) if (x.Baseline is { } b) yield return L.F($"{env}: {x.Tool} baseline sürümü {b}; öncekiler uygulanmış sayılır");
+        }
+        Notes = string.Join("\n", conns.Zip(r).SelectMany(x => Remarks(x.First.env.Name, x.Second.ef, x.Second.other, x.Second.error)));
+        int N(EfRowState s) => ef.Count(x => x.State == s);
+        var parts = new List<string>();
+        if (ef.Count > 0) parts.Add((tools.Count > 0 ? "EF Core: " : "") + L.F($"{ef.Count} migration · {N(EfRowState.Pending)} bekleyen · {N(EfRowState.OutOfOrder)} atlanmış") + (code == null ? "" : L.F($" · {N(EfRowState.MissingInCode)} kodda yok")));
+        foreach (var t in tools)
+        {
+            int M(MigrationRowState s) => other.Count(x => x.Tool == t && x.State == s);
+            parts.Add(L.F($"{t}: {other.Count(x => x.Tool == t)} migration · {M(MigrationRowState.Missing)} eksik · {M(MigrationRowState.Skipped)} atlanmış · {M(MigrationRowState.Different)} farklı · {M(MigrationRowState.Failed)} hatalı"));
+        }
+        Summary = parts.Count == 0 ? L.T("Hiç migration bulunamadı.") : string.Join("\n", parts);
         View = 0;
         main.Status = L.T("Migration kontrolü bitti");
     }

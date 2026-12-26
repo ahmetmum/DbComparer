@@ -164,8 +164,8 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
         if (!await main.Run(L.T("Tablolar okunuyor…"), async ct => s = await Task.WhenAll(SchemaReader.ReadAsync(pair[0].k, ct), SchemaReader.ReadAsync(pair[1].k, ct)))) return;
         Clear();
         (_pair, _targetSchema) = (pair, s![1]);
-        // Migration geçmişi veri olarak taşınırsa EF şemayı güncel sanır; bilerek listelenmez.
-        _all = [.. from t in s[1].Tables where t.PartitionOf == null && t.Name != Core.Ef.EfMigrations.HistoryTable
+        // Migration geçmişi veri olarak taşınırsa araç şemayı güncel sanır; bilerek listelenmez.
+        _all = [.. from t in s[1].Tables where t.PartitionOf == null && t.Name != Core.Ef.EfMigrations.HistoryTable && !Core.Migrations.MigrationHistories.IsBookkeeping(t)
                    let src = s[0].FindTable(t.Schema, t.Name) where src != null
                    select new DataTableVm(src, t, main.Workspace!.DataTables.GetValueOrDefault(t.Key.ToString()), this)];
         FilterTables();

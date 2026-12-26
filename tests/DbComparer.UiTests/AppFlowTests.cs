@@ -10,6 +10,7 @@ using DbComparer.Core.Deploy;
 using DbComparer.Core.Schema;
 using DbComparer.Core.Workspaces;
 using DbComparer.Tests;
+using static DbComparer.Tests.FlywaySample;
 
 namespace DbComparer.UiTests;
 
@@ -264,6 +265,44 @@ public class AppFlowTests
             Assert.Contains(Directory.GetFiles(AppPaths.Backups), f => f.EndsWith("migration-geri-al.sql"));
             await vm.Ef.ApplyPending();
             Assert.Contains("bekleyen migration yok", Assert.Single(d.Messages));
+            w.Close();
+            return true;
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [DbTheory, ClassData(typeof(Engines))]
+    public async Task Flyway_gecmisi_karsilastirilir(DbEngine e)
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        string Sql(params (string? v, string d, int sum, bool ok)[] rows) => "CREATE TABLE settings (code varchar(50) NOT NULL PRIMARY KEY);" + FlywayTable(e) + string.Concat(rows.Select((r, i) => FlywayRow(e, i + 1, r.v, r.d, r.sum, r.ok)));
+        await using var dev = await TestDb.CreateAsync(e, Sql(("1", "ilk tablolar", 1, true), ("2", "siparis durumu", 2, true), ("2.1", "kdv orani", 3, true), ("3", "stok hareketi", 4, true), (null, "urun view", 9, true)));
+        await using var test = await TestDb.CreateAsync(e, Sql(("1", "ilk tablolar", 1, true), ("2", "siparis durumu", 77, true), ("3", "stok hareketi", 4, true), (null, "urun view", 9, true)));
+        await using var prod = await TestDb.CreateAsync(e, Sql(("1", "ilk tablolar", 1, true), ("2", "siparis durumu", 2, false)));
+        var file = Path.Combine(home, "Java.dbcmp");
+        new Workspace { Name = "Java uygulaması", Engine = e, Environments = [Env("Dev", dev), Env("Test", test), Env("Prod", prod, true)] }.Save(file);
+
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(async () =>
+        {
+            var d = new FakeDialogs();
+            var vm = new MainViewModel(d);
+            var w = new MainWindow { DataContext = vm };
+            w.Show();
+            await vm.Load(file);
+            vm.SelectedTab = 3;
+            await vm.Ef.Check();
+            Assert.Empty(d.Messages);
+            Assert.Equal(["Dev", "Test", "Prod", "Durum"], vm.Ef.Columns);
+            Assert.All(vm.Ef.Rows, r => Assert.Equal("Flyway", r.Kind));
+            Assert.Equal("", vm.Ef.Notes); // EF kullanılmıyorsa eksikliği söylenmez
+            Assert.Equal("Flyway: 5 migration · 2 eksik · 1 atlanmış · 0 farklı · 1 hatalı", vm.Ef.Summary);
+            Shot(w, $"{Tag(e)}-11-flyway");
+
+            await vm.Data.LoadTables();
+            Assert.Equal(TestDb.Id(e, "settings"), Assert.Single(vm.Data.Tables).Target.Name);
             w.Close();
             return true;
         }, CancellationToken.None);
