@@ -72,7 +72,6 @@ jobs:
         options: --health-cmd healthcheck.sh --health-interval 5s --health-timeout 5s --health-retries 60
     env:
       DBCOMPARER_TEST_ORACLE: User Id=system;Password=x;Pooling=false;Data Source=127.0.0.1:1521/${{ matrix.service }}
-      DBCT_SQL_LOG: ${{ github.workspace }}/sql.log
       DBCOMPARER_SHOTS: ${{ github.workspace }}/shots
     steps:
       - uses: actions/checkout@v5
@@ -90,7 +89,6 @@ jobs:
           cat core.log ui.log
           # Herkese açık API'den de okunabilsin diye hatalar açıklama olarak yazılır.
           grep -hE -A9 '^\s+(Failed |Error Message:)' core.log ui.log | grep -vE '^\s+at |Stack Trace|^--|error-help' | cut -c1-400 | head -c 24000 | split -l 40 - hata. ; for f in hata.*; do [ -s $f ] && echo "::error::$(sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g' $f)"; done
-          echo "::notice::$(sort -rn sql.log | awk '!x[substr($0,index($0,"SELECT"))]++' | head -40 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
           exit $r
       - uses: actions/upload-artifact@v4
         if: always()
