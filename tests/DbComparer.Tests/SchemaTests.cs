@@ -7,7 +7,7 @@ namespace DbComparer.Tests;
 public class SchemaTests(ITestOutputHelper log)
 {
     static string Sql(DbEngine e, string which) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{(e == DbEngine.PostgreSql ? "pg" : "ms")}_{which}.sql"));
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{e switch { DbEngine.PostgreSql => "pg", DbEngine.SqlServer => "ms", _ => "my" }}_{which}.sql"));
 
     async Task Deploy(TestDb source, TestDb target, bool includeDrops)
     {
@@ -40,7 +40,7 @@ public class SchemaTests(ITestOutputHelper log)
         await using var test = await TestDb.CreateAsync(e, Sql(e, "test"));
         await Deploy(dev, test, true);
         Assert.Empty(await Remaining(dev, test));
-        Assert.Equal("1", await test.ScalarAsync(e == DbEngine.PostgreSql ? "SELECT count(*) FROM public.type_change WHERE code = 42 AND amount = 3"
+        Assert.Equal("1", await test.ScalarAsync(e == DbEngine.MySql ? "SELECT COUNT(*) FROM type_change WHERE Code = 'abc' AND Amount = 5 AND Dbl = 10" : e == DbEngine.PostgreSql ? "SELECT count(*) FROM public.type_change WHERE code = 42 AND amount = 3"
             : "SELECT COUNT(*) FROM dbo.TypeChange WHERE Code = N'abc' AND Amount = 5 AND Dbl = 10"));
     }
 
@@ -66,16 +66,17 @@ public class SchemaTests(ITestOutputHelper log)
         Assert.All(left.Diffs, d => Assert.True(d.Key.Kind is ObjectKind.Role or ObjectKind.Permission || d.Changes.All(c => c.IsDestructive), $"{d.Key}: {string.Join(", ", d.Changes.Select(c => c.Description))}"));
         // Sökülüp kurulan view'daki yetki kaybolmamalı
         if (e == DbEngine.SqlServer) Assert.Contains((await test.SchemaAsync()).Objects, o => o.Definition == "GRANT SELECT ON OBJECT::[dbo].[VBound] TO [Reader]");
-        else Assert.Equal("1", await test.ScalarAsync("SELECT count(*) FROM pg_catalog.pg_views WHERE viewname='v_only_target'"));
+        else if (e == DbEngine.PostgreSql) Assert.Equal("1", await test.ScalarAsync("SELECT count(*) FROM pg_catalog.pg_views WHERE viewname='v_only_target'"));
     }
 
     [DbTheory, ClassData(typeof(Engines))]
     public async Task Hata_olursa_hicbir_degisiklik_kalmaz(DbEngine e)
     {
-        await using var a = await TestDb.CreateAsync(e, "CREATE TABLE t1 (id int PRIMARY KEY); CREATE TABLE t2 (id int PRIMARY KEY, x int NOT NULL)");
-        await using var b = await TestDb.CreateAsync(e, "CREATE TABLE t2 (id int PRIMARY KEY); INSERT INTO t2 VALUES (1)");
-        await Assert.ThrowsAsync<DeployException>(() => Deploy(a, b, false));
-        Assert.Single((await b.SchemaAsync()).Tables);
+        await using var a = await TestDb.CreateAsync(e, "CREATE TABLE t1 (id int PRIMARY KEY); CREATE TABLE t2 (id int PRIMARY KEY, x int NOT NULL)" + (e == DbEngine.MySql ? "; CREATE TABLE t3 (id int PRIMARY KEY CHECK (id > 5))" : ""));
+        await using var b = await TestDb.CreateAsync(e, "CREATE TABLE t2 (id int PRIMARY KEY); INSERT INTO t2 VALUES (1)" + (e == DbEngine.MySql ? "; CREATE TABLE t3 (id int PRIMARY KEY); INSERT INTO t3 VALUES (1)" : ""));
+        var error = await Assert.ThrowsAsync<DeployException>(() => Deploy(a, b, false));
+        if (e == DbEngine.MySql) Assert.Contains("MySQL", error.Message); // geri alamaz ama bunu söyler
+        else Assert.Single((await b.SchemaAsync()).Tables);
     }
 
     [DbTheory, ClassData(typeof(Engines))]
@@ -90,12 +91,12 @@ public class SchemaTests(ITestOutputHelper log)
     public async Task Degisen_anahtara_dayanan_fk_icin_uyarilir(DbEngine e)
     {
         await using var a = await TestDb.CreateAsync(e, "CREATE TABLE p (id int NOT NULL, tenant int NOT NULL, CONSTRAINT pk_p PRIMARY KEY (tenant, id))");
-        await using var b = await TestDb.CreateAsync(e, "CREATE TABLE p (id int NOT NULL CONSTRAINT pk_p PRIMARY KEY, tenant int NOT NULL); CREATE TABLE c (id int PRIMARY KEY, p int CONSTRAINT fk_c REFERENCES p(id))");
+        await using var b = await TestDb.CreateAsync(e, "CREATE TABLE p (id int NOT NULL, tenant int NOT NULL, CONSTRAINT pk_p PRIMARY KEY (id)); CREATE TABLE c (id int PRIMARY KEY, p int, CONSTRAINT fk_c FOREIGN KEY (p) REFERENCES p(id))");
         var cmp = SchemaComparer.Compare(await a.SchemaAsync(), await b.SchemaAsync());
         var script = SchemaScriptBuilder.Build(cmp);
         Assert.Contains(script.Warnings, w => w.Contains("fk_c"));
         await Assert.ThrowsAsync<DeployException>(() => script.ExecuteAsync(b.K));
-        Assert.Contains((await b.SchemaAsync()).FindTable(e == DbEngine.PostgreSql ? "public" : "dbo", "c")!.Constraints, k => k.Name == "fk_c");
+        if (e != DbEngine.MySql) Assert.Contains((await b.SchemaAsync()).FindTable(TestDb.Prefix(e).TrimEnd('.'), "c")!.Constraints, k => k.Name == "fk_c");
         await Deploy(a, b, true);
         Assert.Empty(await Remaining(a, b));
     }

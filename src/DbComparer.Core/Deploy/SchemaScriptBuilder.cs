@@ -11,7 +11,7 @@ public sealed class SchemaScriptBuilder
 {
     readonly SchemaComparison _cmp;
     readonly SqlDialect _d;
-    readonly bool _pg;
+    readonly bool _pg, _my;
     readonly List<(ObjectDiff diff, SchemaChange change)> _sel;
     readonly List<DeployStatement> _out = [];
     readonly List<string> _pre = [];
@@ -25,6 +25,7 @@ public sealed class SchemaScriptBuilder
         _cmp = cmp;
         _d = SqlDialect.For(cmp.Source.Engine);
         _pg = cmp.Source.Engine == DbEngine.PostgreSql;
+        _my = cmp.Source.Engine == DbEngine.MySql;
         // Diğer değişiklikler hedefi yeni adlarla görür; adlandırma seçilmediyse aynı tablodaki kalanlar uygulanamaz.
         bool Blocked(ObjectDiff x) => x.Changes.Any(c => c is { IsGuess: true, Selected: false });
         foreach (var x in cmp.Diffs.Where(x => Blocked(x) && x.Changes.Any(c => c.Selected)))
@@ -47,6 +48,8 @@ public sealed class SchemaScriptBuilder
     {
         foreach (var (diff, c) in _sel)
             if (c.Warning != null) _warnings.Add($"{diff.Key}: {c.Description} — {c.Warning}");
+
+        if (_my && _sel.Count > 0) _warnings.Add(L.T("MySQL yapısal değişiklikleri işlem içinde geri alamaz: ortada bir hata olursa önceki ifadeler kalır."));
 
         // ---- Hazırlık ----
         foreach (var x in Of(ChangeType.AddEnumValues)) AddEnumValues(x);
@@ -179,6 +182,8 @@ public sealed class SchemaScriptBuilder
         public List<ObjectDiff> Altered { get; }
         readonly List<(TableDef table, ConstraintDef k)> _addKeys = [], _addFks = [];
         readonly List<IndexDef> _addIndexes = [];
+        /// <summary>MySQL: AUTO_INCREMENT kolon bir an bile anahtarsız kalamaz; birincil anahtar tek ALTER içinde değişir.</summary>
+        readonly HashSet<TableDef> _dropPrimary = [];
 
         public TableWork(SchemaScriptBuilder b)
         {
@@ -214,8 +219,9 @@ public sealed class SchemaScriptBuilder
                 foreach (var k in t.Constraints.Where(k => k.Kind != ConstraintKind.ForeignKey))
                 {
                     byTarget.TryGetValue(k, out var c);
-                    if (c == null && !k.Columns.Any(disturbed.Contains)) continue;
-                    (k.Kind == ConstraintKind.Check ? checkDrops : keyDrops).Add((t, k));
+                    if (c == null && (_b._my || !k.Columns.Any(disturbed.Contains))) continue;
+                    if (_b._my && k.Kind == ConstraintKind.PrimaryKey) _dropPrimary.Add(t);
+                    else (k.Kind == ConstraintKind.Check ? checkDrops : keyDrops).Add((t, k));
                     if (k.Kind is ConstraintKind.PrimaryKey or ConstraintKind.Unique) brokenKeys.Add((x.Key, k.Columns));
                     if (c?.SourceConstraint is { } s) _addKeys.Add((t, s));
                     else if (c == null && !k.Columns.Any(gone.Contains)) _addKeys.Add((t, k));
@@ -227,7 +233,7 @@ public sealed class SchemaScriptBuilder
                 foreach (var i in t.Indexes)
                 {
                     byIndex.TryGetValue(i, out var c);
-                    if (c == null && !i.AllColumns.Any(disturbed.Contains)) continue;
+                    if (c == null && (_b._my || !i.AllColumns.Any(disturbed.Contains))) continue;
                     indexDrops.Add((t, i));
                     if (i.IsUnique) brokenKeys.Add((x.Key, i.KeyColumns));
                     if (c?.SourceIndex is { } s) _addIndexes.Add(s);
@@ -245,11 +251,13 @@ public sealed class SchemaScriptBuilder
                 {
                     var refKey = new ObjectKey(ObjectKind.Table, k.RefSchema!, k.RefTable!);
                     var c = x == null ? null : Selected(x).FirstOrDefault(c => c.TargetConstraint == k);
+                    // MySQL: FK, iki tarafta da ilk kolonları aynı olan bir index'e dayanır; dayandığı index silinirken FK durmamalı.
+                    var noIndex = _b._my && indexDrops.Any(i => i.Item1.Key == t.Key && i.Item2.KeyColumns.FirstOrDefault() == k.Columns[0] || i.Item1.Key == refKey && i.Item2.KeyColumns.FirstOrDefault() == k.RefColumns[0]);
                     var refBroken = brokenKeys.Any(b => b.table == refKey && b.cols.ToHashSet().SetEquals(k.RefColumns));
-                    var hit = refBroken || k.Columns.Any(Disturbed(t.Key).Contains) || k.RefColumns.Any(Disturbed(refKey).Contains);
+                    var hit = noIndex || refBroken || k.Columns.Any(Disturbed(t.Key).Contains) || k.RefColumns.Any(Disturbed(refKey).Contains);
                     if (!tableGone && c == null && !hit) continue;
                     // Silinen tablonun FK'ları tabloyla gider; ancak karşılıklı FK'lar silme sırasını engellemesin.
-                    _b.Emit($"ALTER TABLE {_d.Name(t)} DROP CONSTRAINT {Now(t, k.Name)}");
+                    _b.Emit($"ALTER TABLE {_d.Name(t)} DROP {(_b._my ? "FOREIGN KEY" : "CONSTRAINT")} {Now(t, k.Name)}");
                     if (tableGone) continue;
                     if (c?.SourceConstraint is { } s) _addFks.Add((t, s));
                     else if (c == null && !k.Columns.Any(Gone(t.Key).Contains) && !k.RefColumns.Any(Gone(refKey).Contains))
@@ -277,6 +285,11 @@ public sealed class SchemaScriptBuilder
         {
             var t = _d.Name(x.TargetTable!);
             var changes = Selected(x).ToList();
+            if (_b._my)
+            {
+                AlterMy(t, x.TargetTable!, changes);
+                return;
+            }
             void Drop(ColumnDef c)
             {
                 if (!_b._pg && c.DefaultName != null) _b.Emit($"ALTER TABLE {t} DROP CONSTRAINT {_d.Quote(c.DefaultName)}");
@@ -298,6 +311,21 @@ public sealed class SchemaScriptBuilder
 
             foreach (var (table, k) in _addKeys.Where(a => a.table == x.TargetTable).OrderBy(a => a.k.Kind))
                 _b.Emit($"ALTER TABLE {_d.Name(table)} ADD {_d.ConstraintSql(k)}");
+        }
+
+        /// <summary>Tablodaki tüm değişiklikler tek ALTER TABLE'dır: MySQL'de tek başına ya olur ya olmaz.</summary>
+        void AlterMy(string t, TableDef table, List<SchemaChange> changes)
+        {
+            var parts = new List<string>();
+            // VIRTUAL ↔ STORED geçişi MODIFY ile yapılamaz.
+            var computed = changes.Where(c => c is { Type: ChangeType.AlterColumn, SourceColumn.Generated: not null }).ToList();
+            foreach (var c in changes.Where(c => c.Type == ChangeType.DropColumn).Concat(computed)) parts.Add($"DROP COLUMN {_d.Quote(c.TargetColumn!.Name)}");
+            foreach (var c in changes.Where(c => c.Type == ChangeType.AddColumn && c.SourceColumn!.Generated == null)) parts.Add($"ADD COLUMN {_d.ColumnSql(c.SourceColumn!)}");
+            foreach (var c in changes.Where(c => c.Type == ChangeType.AlterColumn).Except(computed)) parts.Add($"MODIFY COLUMN {_d.ColumnSql(c.SourceColumn!)}");
+            foreach (var c in changes.Where(c => c.Type == ChangeType.AddColumn && c.SourceColumn!.Generated != null).Concat(computed)) parts.Add($"ADD COLUMN {_d.ColumnSql(c.SourceColumn!)}");
+            if (_dropPrimary.Contains(table)) parts.Add("DROP PRIMARY KEY");
+            foreach (var (_, k) in _addKeys.Where(a => a.table == table).OrderBy(a => a.k.Kind)) parts.Add($"ADD {_d.ConstraintSql(k)}");
+            if (parts.Count > 0) _b.Emit($"ALTER TABLE {t}\n    {string.Join(",\n    ", parts)}");
         }
 
         void AlterPg(string t, ColumnDef s, ColumnDef o, TableDef table)

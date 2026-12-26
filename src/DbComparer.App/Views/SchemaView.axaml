@@ -10,7 +10,7 @@
   <DockPanel IsVisible="{Binding HasResult}">
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,16">
       <StackPanel Spacing="3"><TextBlock Classes="page" Text="{v:T 'Şema farkları'}"/><TextBlock Classes="sub" Text="{Binding Summary}"/></StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><CheckBox Content="{v:T 'Boşlukları yok say'}" IsChecked="{Binding IgnoreWhitespace}" Margin="0,0,8,0"/><CheckBox Content="{v:T 'Collation\'ı yok say'}" IsChecked="{Binding IgnoreCollation}" Margin="0,0,8,0"/><Button Content="{v:T 'Yeniden karşılaştır'}" Command="{Binding CompareCommand}"/></StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><CheckBox Content="{v:T 'Boşlukları yok say'}" IsChecked="{Binding IgnoreWhitespace}" Margin="0,0,8,0"/><CheckBox Content="{v:T 'Collation\'ı yok say'}" IsChecked="{Binding IgnoreCollation}" Margin="0,0,8,0"/><Button Content="{v:T 'Rapor…'}" ToolTip.Tip="{v:T 'Farkları HTML dosyası olarak kaydet'}" Command="{Binding ReportCommand}"/><Button Content="{v:T 'Yeniden karşılaştır'}" Command="{Binding CompareCommand}"/></StackPanel>
     </Grid>
     <Expander DockPanel.Dock="Bottom" Header="{v:T 'Karşılaştırılamayanlar'}" IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,8,0,0" HorizontalAlignment="Stretch">
       <ScrollViewer MaxHeight="120"><SelectableTextBlock Text="{Binding Notes}"/></ScrollViewer>

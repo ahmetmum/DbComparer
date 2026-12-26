@@ -1,0 +1,12 @@
+CREATE TABLE customers (Id int NOT NULL AUTO_INCREMENT PRIMARY KEY, Name varchar(100) NULL, LegacyCode varchar(10) DEFAULT 'z');
+CREATE INDEX IX_Legacy ON customers (LegacyCode);
+CREATE TABLE junk (Id int PRIMARY KEY, CustomerId int, FOREIGN KEY (CustomerId) REFERENCES customers(Id));
+CREATE TABLE type_change (Id int NOT NULL PRIMARY KEY, Code varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL DEFAULT 'y', Amount int NULL, Dbl bigint GENERATED ALWAYS AS (Amount * 3) VIRTUAL, RefCode smallint NOT NULL, UNIQUE KEY UQ_RefCode (RefCode));
+CREATE INDEX IX_TypeChange_Code ON type_change (Code);
+CREATE TABLE type_child (Id int PRIMARY KEY, RefCode smallint, CONSTRAINT FK_TypeChild FOREIGN KEY (RefCode) REFERENCES type_change(RefCode));
+CREATE TABLE auto_moved (Id int NOT NULL, Code varchar(10) NOT NULL, PRIMARY KEY (Code));
+INSERT INTO type_change (Id, Code, Amount, RefCode) VALUES (1, 'abc', 5, 9);
+INSERT INTO type_child VALUES (1, 9);
+CREATE FUNCTION vat(a decimal(18,2)) RETURNS decimal(18,2) DETERMINISTIC RETURN a * 0.18;
+CREATE VIEW v_junk AS SELECT * FROM junk;
+CREATE VIEW a_first AS SELECT Id FROM customers;

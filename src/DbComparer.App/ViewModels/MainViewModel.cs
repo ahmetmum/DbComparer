@@ -11,14 +11,16 @@ using DbComparer.Core.Workspaces;
 namespace DbComparer.App.ViewModels;
 
 /// <summary>Yayın akışındaki yeri; sıralama ve renk buradan gelir.</summary>
-public enum Stage { Dev, Test, Qa, Other, Prod }
+public enum Stage { Dev, Test, Qa, Other, Prod, Snapshot }
 
 public sealed partial class EnvironmentVm(EnvironmentConfig config) : ObservableObject
 {
     public EnvironmentConfig Config { get; private set; } = config;
     public string Name => Config.Name;
     public bool IsProduction => Config.IsProduction;
-    public Stage Stage => IsProduction ? Stage.Prod : StageOf(Name);
+    public bool IsSnapshot => Config.SnapshotFile != null;
+    public bool IsServer => !IsSnapshot;
+    public Stage Stage => IsSnapshot ? Stage.Snapshot : IsProduction ? Stage.Prod : StageOf(Name);
     public bool IsDev => Stage == Stage.Dev;
     public bool IsTest => Stage == Stage.Test;
     public bool IsQa => Stage == Stage.Qa;
@@ -34,7 +36,7 @@ public sealed partial class EnvironmentVm(EnvironmentConfig config) : Observable
             : Has("test") ? Stage.Test
             : Has("dev", "local", "geliştirme", "gelistirme") ? Stage.Dev : Stage.Other;
     }
-    public string Address => $"{Config.Host}{(Config.Port is { } p ? $":{p}" : "")} / {Config.Database}";
+    public string Address => Config.SnapshotFile is { } f ? L.F($"Anlık görüntü · {Path.GetFileName(f)}") : $"{Config.Host}{(Config.Port is { } p ? $":{p}" : "")} / {Config.Database}";
     public override string ToString() => Name;
     public void Update(EnvironmentConfig c) { (Config, Info, DiscoveryError) = (c, null, null); OnPropertyChanged(string.Empty); }
 
@@ -43,7 +45,7 @@ public sealed partial class EnvironmentVm(EnvironmentConfig config) : Observable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine), nameof(InfoTip))] string? _discoveryError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine))] bool _isDiscovering;
     public string InfoLine => IsDiscovering ? L.T("Keşfediliyor…") : Info?.Short ?? (DiscoveryError != null ? L.T("Bağlanılamadı") : "");
-    public string InfoTip => $"{Address}\n\n{Info?.Details ?? DiscoveryError ?? L.T("Sürüm ve yetki bilgisi için ortam menüsünden Keşfet'i seç.")}";
+    public string InfoTip => IsSnapshot ? Address : $"{Address}\n\n{Info?.Details ?? DiscoveryError ?? L.T("Sürüm ve yetki bilgisi için ortam menüsünden Keşfet'i seç.")}";
 }
 
 public sealed partial class MainViewModel : ObservableObject
@@ -78,7 +80,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasWorkspace => Workspace != null;
     public bool IsIdle => !IsBusy;
     public string WindowTitle => Workspace is { } w ? $"{w.Name} — DbComparer" : "DbComparer";
-    public string EngineText => Workspace?.Engine == DbEngine.SqlServer ? "SQL Server" : "PostgreSQL";
+    public string EngineText => Workspace is { } w ? SqlDialect.EngineName(w.Engine) : "";
     public string? WorkspaceFolder => Path.GetDirectoryName(_path);
 
     static string SettingsFile => Path.Combine(AppPaths.Root, "recent.json");
@@ -176,7 +178,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (Workspace == null) return;
         var suggested = new[] { "Dev", "Test", "QA", "Prod" }.FirstOrDefault(n => Environments.All(e => !e.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) ?? L.T("Ortam");
-        var like = Environments.LastOrDefault()?.Config;
+        var like = Environments.LastOrDefault(e => e.IsServer)?.Config;
         var c = new EnvironmentConfig
         {
             Name = suggested, IsProduction = suggested == "Prod", Host = like?.Host ?? "localhost", Port = like?.Port, User = like?.User ?? "",
@@ -219,7 +221,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Sürüm, boyut ve yetkileri okur. ask false ise parola bilinmiyorken sessizce geçer.</summary>
     public async Task Discover(EnvironmentVm env, bool ask)
     {
-        if (!ask && !env.Config.UseWindowsAuth && _passwords.Get(env.Config.Id) == null) return;
+        if (env.IsSnapshot || !ask && !env.Config.UseWindowsAuth && _passwords.Get(env.Config.Id) == null) return;
         if (await Connect(env) is not { } k) return;
         var config = env.Config;
         env.IsDiscovering = true;
@@ -233,6 +235,52 @@ public sealed partial class MainViewModel : ObservableObject
         Overview.Refresh();
         Status = error == null ? $"{env.Name}: {info!.Short}" : L.F($"{env.Name} keşfedilemedi: {error}");
     }
+
+    /// <summary>Ortamın şemasını dosyaya yazar ve onu salt okunur bir ortam olarak ekler.</summary>
+    [RelayCommand]
+    public async Task TakeSnapshot(EnvironmentVm env)
+    {
+        if (await Connect(env) is not { } k) return;
+        var name = $"{env.Name} {DateTime.Now:yyyy-MM-dd HH.mm}";
+        if (await Dialogs.PickSave(L.T("Anlık görüntüyü kaydet"), $"{Workspace!.Name} {name}", SchemaSnapshot.Extension) is not { } path) return;
+        if (!await Run(L.F($"{env.Name} şeması okunuyor…"), async ct =>
+                new SchemaSnapshot { Name = name, TakenAt = DateTime.Now, Schema = await SchemaReader.ReadAsync(k, ct) }.Save(path))) return;
+        AddSnapshotEnvironment(name, path);
+        Status = L.F($"Anlık görüntü kaydedildi: {Path.GetFileName(path)}");
+    }
+
+    [RelayCommand]
+    async Task OpenSnapshot()
+    {
+        if (Workspace is not { } w || await Dialogs.PickOpen(L.T("Anlık görüntü aç"), SchemaSnapshot.Extension) is not { } path) return;
+        SchemaSnapshot? s = null;
+        if (!await Run(L.T("Anlık görüntü okunuyor…"), _ => { s = SchemaSnapshot.Load(path, w.Engine); return Task.CompletedTask; })) return;
+        AddSnapshotEnvironment(s!.Name, path);
+        Status = L.F($"{s.Name} eklendi");
+    }
+
+    void AddSnapshotEnvironment(string name, string path)
+    {
+        var vm = new EnvironmentVm(new() { Name = name, Host = "", SnapshotFile = Path.GetRelativePath(WorkspaceFolder!, path) });
+        Environments.Add(vm);
+        Source ??= vm;
+        if (Target == null && Source != vm) Target = vm;
+        Overview.Clear();
+        Ef.Clear();
+        Save();
+    }
+
+    public async Task SaveReport(string kind, Func<string> html)
+    {
+        if (await Dialogs.PickSave(L.T("Raporu kaydet"), $"{Workspace!.Name} {kind} {DateTime.Now:yyyy-MM-dd}", ".html") is not { } path) return;
+        if (!await Run(L.T("Rapor yazılıyor…"), ct => File.WriteAllTextAsync(path, html(), ct))) return;
+        Status = L.F($"Rapor kaydedildi: {Path.GetFileName(path)}");
+        await Dialogs.OpenFile(path);
+    }
+
+    static string GuideFile => Path.Combine(AppContext.BaseDirectory, "docs", "KULLANIM.html");
+    public static bool HasGuide => File.Exists(GuideFile);
+    [RelayCommand] Task OpenGuide() => Dialogs.OpenFile(GuideFile);
 
     [RelayCommand]
     async Task RemoveEnvironment(EnvironmentVm env)
@@ -271,12 +319,12 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task<DbConnector?> Connect(EnvironmentVm env)
     {
         string? password = null;
-        if (!env.Config.UseWindowsAuth && (password = _passwords.Get(env.Config.Id)) == null)
+        if (env.IsServer && !env.Config.UseWindowsAuth && (password = _passwords.Get(env.Config.Id)) == null)
         {
             if (await Dialogs.AskPassword(env.Config) is not { } a) return null;
             _passwords.Set(env.Config.Id, password = a.Password, a.Remember);
         }
-        return DbConnector.From(Workspace!.Engine, env.Config, password);
+        return DbConnector.From(Workspace!.Engine, env.Config, password, WorkspaceFolder);
     }
 
     public async Task<(EnvironmentVm env, DbConnector k)[]?> ConnectPair()
@@ -314,7 +362,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task<bool> Deploy(string title, DeployScript script, string source, EnvironmentVm target, DbConnector k, Func<CancellationToken, Task> before, Func<CancellationToken, Task>? after = null)
     {
         if (script.IsEmpty) { await Dialogs.Message(L.T("Seçim yok"), L.T("Aktarılacak bir değişiklik seçilmedi.")); return false; }
-        if (!await Dialogs.PreviewScript($"{title}: {source} → {target.Name}", script, target.Name, target.IsProduction)) return false;
+        if (!await Dialogs.PreviewScript($"{title}: {source} → {target.Name}", script, target.Name, target.IsProduction, target.IsServer) || target.IsSnapshot) return false;
         var text = L.F($"{script.Statements.Count + script.PreStatements.Count} ifade '{target.Name}' ortamında çalıştırılacak:\n{target.Address}");
         if (target.IsProduction ? !await Dialogs.ConfirmProduction(target.Name, text) : !await Dialogs.Confirm(L.T("Değişiklikleri uygula"), text, L.T("Uygula"))) return false;
         var progress = new Progress<(int done, int total)>(p => { if (IsBusy) Status = $"{target.Name}: {p.done}/{p.total}"; });
@@ -323,6 +371,8 @@ public sealed partial class MainViewModel : ObservableObject
             await before(ct);
             await script.ExecuteAsync(k, progress, ct);
         });
+        // Yarıda kalan MySQL aktarımında uygulanmış ifadeler için de geri alma dosyası gerekir.
+        if (!ok && !script.IsAtomic && after != null) await Run(L.T("Geri alma script'i hazırlanıyor…"), after);
         if (!ok) return false;
         if (after != null) await Run(L.T("Geri alma script'i hazırlanıyor…"), after);
         Status = L.F($"{target.Name} güncellendi. Geri alma dosyaları: {AppPaths.Backups}");

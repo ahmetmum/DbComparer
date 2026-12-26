@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using DbComparer.App.ViewModels;
 using DbComparer.Core.Deploy;
+using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
 using DbComparer.Core.Workspaces;
 
@@ -96,7 +97,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         var ms = engine == DbEngine.SqlServer;
         var name = new TextBox { Text = env.Name };
         var host = new TextBox { Text = env.Host, PlaceholderText = ms ? L.T(@"sunucu ya da sunucu\örnek") : "localhost" };
-        var port = new TextBox { Text = env.Port?.ToString(), PlaceholderText = ms ? "1433" : "5432" };
+        var port = new TextBox { Text = env.Port?.ToString(), PlaceholderText = engine switch { DbEngine.SqlServer => "1433", DbEngine.MySql => "3306", _ => "5432" } };
         var db = new TextBox { Text = env.Database };
         var win = new CheckBox { Content = L.T("Windows kimlik doğrulaması"), IsChecked = env.UseWindowsAuth, IsVisible = ms };
         var user = new TextBox { Text = env.User };
@@ -148,7 +149,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
     public async Task<(string name, DbEngine engine)?> NewWorkspace()
     {
         var name = new TextBox { PlaceholderText = L.T("ör. Sipariş uygulaması") };
-        var engine = new ComboBox { ItemsSource = new[] { "PostgreSQL", "SQL Server" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var engine = new ComboBox { ItemsSource = Enum.GetValues<DbEngine>().Select(SqlDialect.EngineName).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var (ok, no) = (Accent(L.T("Devam")), CancelButton());
         var note = new TextBlock { Text = L.T("Dosya ekiple paylaşılabilir; parolalar içine yazılmaz."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
         note.Classes.Add("muted");
@@ -156,13 +157,13 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         ok.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(name.Text)) w.Close(true); };
         no.Click += (_, _) => w.Close(false);
         w.Opened += (_, _) => name.Focus();
-        return await w.ShowDialog<bool>(owner) ? (name.Text!.Trim(), engine.SelectedIndex == 1 ? DbEngine.SqlServer : DbEngine.PostgreSql) : null;
+        return await w.ShowDialog<bool>(owner) ? (name.Text!.Trim(), (DbEngine)engine.SelectedIndex) : null;
     }
 
-    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction) =>
-        CreatePreview(title, script, target, isProduction).ShowDialog<bool>(owner);
+    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true) =>
+        CreatePreview(title, script, target, isProduction, canApply).ShowDialog<bool>(owner);
 
-    public Window CreatePreview(string title, DeployScript script, string target, bool isProduction)
+    public Window CreatePreview(string title, DeployScript script, string target, bool isProduction, bool canApply = true)
     {
         var sql = new TextBox
         {
@@ -171,9 +172,11 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         };
         var warnings = new TextBlock { Text = string.Join("\n", script.Warnings.Select(x => "⚠ " + x)), Margin = new Thickness(0, 0, 0, 10) };
         warnings.Classes.Add("warn");
-        var info = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = L.T("Tek işlemde çalışır; hata olursa geri alınır.") };
+        var info = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = script.IsAtomic ? L.T("Tek işlemde çalışır; hata olursa geri alınır.") : L.T("Sırayla çalışır; MySQL yapısal değişiklikleri geri alamaz.") };
         info.Classes.Add("muted");
         var (save, no, yes) = (new Button { Content = L.T(".sql olarak kaydet…") }, CancelButton(L.T("Kapat")), Accent(L.F($"{target} ortamına uygula{(isProduction ? " (PROD)" : "")}…")));
+        yes.IsVisible = canApply;
+        if (!canApply) info.Text = L.T("Anlık görüntüye yazılamaz; SQL dosyaya kaydedilebilir.");
         yes.IsDefault = false; // Enter ile yanlışlıkla uygulanmasın
         var top = new ScrollViewer { MaxHeight = 170, Content = warnings, IsVisible = script.Warnings.Count > 0 };
         var bottom = Buttons(info, save, no, yes);
@@ -195,16 +198,54 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         return w;
     }
 
-    static FilePickerFileType Type(string ext) => new(ext == ".sql" ? "SQL" : "DbComparer workspace") { Patterns = [$"*{ext}"] };
+    static FilePickerFileType Type(string ext) => new(ext switch { ".sql" => "SQL", ".html" => "HTML", SchemaSnapshot.Extension => L.T("Şema anlık görüntüsü"), _ => "DbComparer workspace" }) { Patterns = [$"*{ext}"] };
 
-    public async Task<string?> PickOpen(string title) =>
-        (await owner.StorageProvider.OpenFilePickerAsync(new() { Title = title, FileTypeFilter = [Type(Workspace.Extension)] })).FirstOrDefault()?.TryGetLocalPath();
+    public async Task<string?> PickOpen(string title, string extension = Workspace.Extension) =>
+        (await owner.StorageProvider.OpenFilePickerAsync(new() { Title = title, FileTypeFilter = [Type(extension)] })).FirstOrDefault()?.TryGetLocalPath();
 
     public async Task<string?> PickSave(string title, string suggested, string extension) =>
         (await owner.StorageProvider.SaveFilePickerAsync(new()
         {
             Title = title, SuggestedFileName = string.Join("_", suggested.Split(Path.GetInvalidFileNameChars())), DefaultExtension = extension.TrimStart('.'), FileTypeChoices = [Type(extension)],
         }))?.TryGetLocalPath();
+
+    public async Task OpenFile(string path)
+    {
+        if (!await owner.Launcher.LaunchFileInfoAsync(new FileInfo(path))) await Message(L.T("Dosya açılamadı"), path);
+    }
+
+    public Task<ScheduleAnswer?> Schedule(string reference, bool exists, IReadOnlyList<string> missing)
+    {
+        var often = new ComboBox { ItemsSource = new[] { L.T("Her gün"), L.T("Saatte bir"), L.T("4 saatte bir") }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var at = new TextBox { Text = "09:00" };
+        var info = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+        info.Classes.Add("warn");
+        if (missing.Count > 0) info.Text = L.F($"Parolası kayıtlı olmayan ortamlar okunamaz: {string.Join(", ", missing)}. Ortamı düzenleyip parolayı 'hatırla' ile kaydet.");
+        var (ok, remove, no) = (Accent(exists ? L.T("Güncelle##schedule") : L.T("Zamanla")), new Button { Content = L.T("Zamanlamayı kaldır"), IsVisible = exists }, CancelButton());
+        var w = Make(L.T("Zamanlanmış kontrol"), Stack(
+            Body(L.F($"Tüm ortamların şeması {reference} ile karşılaştırılır; HTML rapor yazılır. Hiçbir ortamda değişiklik yapılmaz. Sonuç bir öncekinden farklıysa pencere açılır. Oturumun açıkken çalışır.")),
+            Label(L.T("Sıklık")), often, Label(L.T("Başlangıç saati (SS:dd)")), at, info, Buttons(remove, no, ok)));
+        ok.Click += (_, _) =>
+        {
+            if (!TimeOnly.TryParseExact(at.Text?.Trim(), ["HH:mm", "H:mm"], null, System.Globalization.DateTimeStyles.None, out var t)) { info.Text = L.T("Saat 09:00 biçiminde olmalı."); return; }
+            w.Close(new ScheduleAnswer(new(t, often.SelectedIndex switch { 1 => 1, 2 => 4, _ => null })));
+        };
+        remove.Click += (_, _) => w.Close(new ScheduleAnswer(null));
+        no.Click += (_, _) => w.Close(null);
+        return w.ShowDialog<ScheduleAnswer?>(owner);
+    }
+
+    /// <summary>Zamanlanmış kontrolün, ana pencere olmadan açtığı küçük pencere.</summary>
+    public static Window CreateCheckNotice(string title, string text, string? report)
+    {
+        var (open, close) = (Accent(L.T("Raporu aç")), CancelButton(L.T("Kapat")));
+        open.IsVisible = report != null;
+        var w = Make(title, Stack(Body(text), Buttons(close, open)), 420);
+        (w.WindowStartupLocation, w.Topmost) = (WindowStartupLocation.CenterScreen, true);
+        open.Click += async (_, _) => { await w.Launcher.LaunchFileInfoAsync(new FileInfo(report!)); w.Close(); };
+        close.Click += (_, _) => w.Close();
+        return w;
+    }
 
     public async Task<string?> PickFolder(string title) =>
         (await owner.StorageProvider.OpenFolderPickerAsync(new() { Title = title })).FirstOrDefault()?.TryGetLocalPath();

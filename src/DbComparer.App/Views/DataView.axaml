@@ -10,7 +10,7 @@
   <DockPanel IsVisible="{Binding IsLoaded}">
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,16">
       <StackPanel Spacing="3"><TextBlock Classes="page" Text="{v:T 'Veri farkları'}"/><TextBlock Classes="sub" Text="{Binding Summary}"/></StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><CheckBox Content="{v:T 'FK denetimini sona bırak'}" IsChecked="{Binding DeferForeignKeys}" Margin="0,0,8,0" ToolTip.Tip="{v:T 'Satır sırası yüzünden FK hatası çıkmaz; işlem sonunda tüm FK\'lar doğrulanır. Hedefte ALTER yetkisi gerekir.'}"/><Button Content="{v:T 'Tabloları yenile'}" Command="{Binding LoadTablesCommand}"/><Button Classes="accent" Content="{v:T 'Seçilileri karşılaştır'}" Command="{Binding CompareCommand}" IsEnabled="{Binding IsLoaded}"/></StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><CheckBox Content="{v:T 'FK denetimini sona bırak'}" IsChecked="{Binding DeferForeignKeys}" Margin="0,0,8,0" ToolTip.Tip="{v:T 'Satır sırası yüzünden FK hatası çıkmaz; işlem sonunda tüm FK\'lar doğrulanır. Hedefte ALTER yetkisi gerekir.'}"/><Button Content="{v:T 'Rapor…'}" ToolTip.Tip="{v:T 'Satır sayılarını HTML dosyası olarak kaydet'}" Command="{Binding ReportCommand}"/><Button Content="{v:T 'Tabloları yenile'}" Command="{Binding LoadTablesCommand}"/><Button Classes="accent" Content="{v:T 'Seçilileri karşılaştır'}" Command="{Binding CompareCommand}" IsEnabled="{Binding IsLoaded}"/></StackPanel>
     </Grid>
     <Grid ColumnDefinitions="340,33,*" IsVisible="{Binding IsLoaded}">
       <DockPanel>
@@ -35,10 +35,14 @@
       </DockPanel>
       <Border Grid.Column="1" Classes="rule"/><GridSplitter Grid.Column="1" Background="Transparent"/>
       <DockPanel Grid.Column="2">
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*" ColumnSpacing="8" DataContext="{Binding Current}" x:DataType="vm:DataTableVm" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8" DataContext="{Binding Current}" x:DataType="vm:DataTableVm" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
           <StackPanel Spacing="4"><TextBlock Classes="muted" Text="{v:T 'Eşleştirme anahtarı'}"/><TextBox Text="{Binding KeyText}" PlaceholderText="{Binding DefaultKey}"/></StackPanel>
           <StackPanel Grid.Column="1" Spacing="4"><TextBlock Classes="muted" Text="{v:T 'Yok sayılan kolonlar'}"/><TextBox Text="{Binding IgnoredText}" PlaceholderText="{v:T 'ör. updated_at, updated_by'}"/></StackPanel>
-          <StackPanel Grid.Column="2" Spacing="4"><TextBlock Classes="muted" Text="{v:T 'WHERE filtresi (iki tarafta da)'}"/><TextBox Text="{Binding Where}" PlaceholderText="{v:T 'ör. is_active = 1'}"/></StackPanel>
+          <StackPanel Grid.Row="1" Spacing="4"><TextBlock Classes="muted" Text="{v:T 'WHERE filtresi (iki tarafta da)'}"/><TextBox Text="{Binding Where}" PlaceholderText="{v:T 'ör. is_active = 1'}"/></StackPanel>
+          <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4"><TextBlock Classes="muted" Text="{v:T 'Maskeleme'}"/><DockPanel>
+            <Button DockPanel.Dock="Right" Margin="6,0,0,0" Content="{v:T 'Öner'}" ToolTip.Tip="{v:T 'Adına göre kişisel veri taşıyabilecek kolonları ekle'}" Command="{Binding SuggestMasksCommand}"/>
+            <TextBox Text="{Binding MaskText}" PlaceholderText="{v:T 'ör. eposta: email, ad: name'}" ToolTip.Tip="{v:T 'Türler: email, name, digits, text, null. Değerler kaynaktan okunurken değiştirilir; prod\'a maskeli veri yazılmaz.'}"/>
+          </DockPanel></StackPanel>
         </Grid>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,14,0,8">
           <ListBox Classes="seg" ItemsSource="{Binding RowFilters}" SelectedItem="{Binding RowFilter}"/>

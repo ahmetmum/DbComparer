@@ -67,6 +67,8 @@ public sealed class ColumnDef
     /// <summary>Hesaplanan kolon ifadesi (PG: STORED/VIRTUAL, MSSQL: PERSISTED dahil).</summary>
     public string? Generated { get; set; }
     public string? Collation { get; set; }
+    /// <summary>Yalnızca MySQL: MODIFY tanımın tamamını yeniden yazar, açıklama verilmezse silinir.</summary>
+    public string? Comment { get; set; }
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ConstraintKind>))]

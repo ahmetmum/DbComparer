@@ -59,6 +59,7 @@ public static partial class EfDeploy
                 if (Destructive().IsMatch(sql)) warnings.Add(L.F($"{m}: veri silebilecek ifade içeriyor (DROP / DELETE / TRUNCATE). SQL'i kontrol et."));
                 up.AddRange(Statements(target.Engine, m, sql));
             }
+        if (target.Engine == DbEngine.MySql && up.Count > 0) warnings.Add(L.T("MySQL yapısal değişiklikleri işlem içinde geri alamaz: ortada bir hata olursa önceki ifadeler kalır."));
 
         DeployScript? undo = null;
         if (downError != null) warnings.Add(L.F($"Geri alma dosyası üretilemedi, uygulanırsa Down ile geri dönüş hazır olmayacak. {downError}"));
@@ -104,7 +105,7 @@ public static partial class EfDeploy
     }
 
     static IEnumerable<DeployStatement> Statements(DbEngine engine, string migration, string sql) =>
-        (engine == DbEngine.PostgreSql ? [sql] : EfDrift.GoLine().Split(sql)).Select(s => s.Trim()).Where(s => s != "")
+        EfDrift.Batches(engine, sql).Select(s => s.Trim()).Where(s => s != "")
         .Select(s => new DeployStatement($"-- Migration: {migration}\n{s}"));
 
     [GeneratedRegex(@"\b(DROP\s+(TABLE|COLUMN|SCHEMA)|TRUNCATE\s+TABLE|DELETE\s+FROM)\b", RegexOptions.IgnoreCase)] private static partial Regex Destructive();

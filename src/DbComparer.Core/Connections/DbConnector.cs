@@ -2,6 +2,7 @@ using System.Data.Common;
 using DbComparer.Core.Schema;
 using DbComparer.Core.Workspaces;
 using Microsoft.Data.SqlClient;
+using MySqlConnector;
 using Npgsql;
 
 namespace DbComparer.Core.Connections;
@@ -10,9 +11,13 @@ namespace DbComparer.Core.Connections;
 public sealed partial class DbConnector(DbEngine engine, string connectionString)
 {
     public DbEngine Engine => engine;
+    /// <summary>Dolu ise sunucu yoktur; yalnızca şema okunabilir.</summary>
+    public string? SnapshotFile { get; private init; }
 
-    public static DbConnector From(DbEngine engine, EnvironmentConfig env, string? password)
+    /// <param name="folder">Workspace'in klasörü; anlık görüntü yolu buna göre görelidir.</param>
+    public static DbConnector From(DbEngine engine, EnvironmentConfig env, string? password, string? folder = null)
     {
+        if (env.SnapshotFile is { } snap) return new(engine, "") { SnapshotFile = folder == null ? snap : Path.GetFullPath(snap, folder) };
         if (engine == DbEngine.PostgreSql)
         {
             var b = new NpgsqlConnectionStringBuilder
@@ -24,6 +29,17 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
                     : env.TrustServerCertificate ? SslMode.Require : SslMode.VerifyFull,
             };
             return new(engine, b.ConnectionString);
+        }
+        if (engine == DbEngine.MySql)
+        {
+            var m = new MySqlConnectionStringBuilder
+            {
+                Server = env.Host, Port = (uint)(env.Port ?? 3306), Database = env.Database, UserID = env.User, Password = password ?? "",
+                Pooling = false, DefaultCommandTimeout = 0, ConnectionTimeout = 15, ApplicationName = "DbComparer", AllowUserVariables = true, TreatTinyAsBoolean = false,
+                SslMode = !env.Encrypt ? MySqlSslMode.Preferred : env.TrustServerCertificate ? MySqlSslMode.Required : MySqlSslMode.VerifyFull,
+                AllowPublicKeyRetrieval = env.TrustServerCertificate,
+            };
+            return new(engine, m.ConnectionString);
         }
         var s = new SqlConnectionStringBuilder
         {
@@ -38,20 +54,33 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
     }
 
     /// <summary>Aynı sunucu ve kimlikle başka bir veritabanı.</summary>
-    public DbConnector WithDatabase(string database) => new(engine, engine == DbEngine.PostgreSql
-        ? new NpgsqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString
-        : new SqlConnectionStringBuilder(connectionString) { InitialCatalog = database }.ConnectionString);
+    public DbConnector WithDatabase(string database) => new(engine, engine switch
+    {
+        DbEngine.PostgreSql => new NpgsqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString,
+        DbEngine.SqlServer => new SqlConnectionStringBuilder(connectionString) { InitialCatalog = database }.ConnectionString,
+        _ => new MySqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString,
+    });
+
+    /// <summary>
+    /// Metin kaçışı ve saat dilimi bilinen değerde olsun; '0000-00-00' gibi eski tarihler ve 0 kimlikler olduğu gibi taşınsın.
+    /// </summary>
+    public const string MySqlSession = "SET NAMES utf8mb4; SET time_zone='+00:00', net_write_timeout=3600, "
+        + "sql_mode=CONCAT_WS(',', REPLACE(REPLACE(REPLACE(REPLACE(@@sql_mode,'NO_BACKSLASH_ESCAPES',''),'ANSI_QUOTES',''),'NO_ZERO_IN_DATE',''),'NO_ZERO_DATE',''), 'STRICT_TRANS_TABLES,NO_AUTO_VALUE_ON_ZERO')";
 
     public async Task<DbConnection> OpenAsync(CancellationToken ct = default)
     {
-        DbConnection c = engine == DbEngine.PostgreSql
-            ? new NpgsqlConnection(connectionString)
-            : new SqlConnection(connectionString);
+        if (SnapshotFile != null) throw new InvalidOperationException(L.T("Bu ortam bir anlık görüntü; yalnızca şeması karşılaştırılabilir."));
+        DbConnection c = engine switch
+        {
+            DbEngine.PostgreSql => new NpgsqlConnection(connectionString),
+            DbEngine.SqlServer => new SqlConnection(connectionString),
+            _ => new MySqlConnection(connectionString),
+        };
         try
         {
             await c.OpenAsync(ct);
             // Metin gösterimleri ve tanımlar iki ortamda da aynı oturum ayarıyla üretilsin.
-            await ExecAsync(c, null, engine == DbEngine.PostgreSql
+            await ExecAsync(c, null, engine == DbEngine.MySql ? MySqlSession : engine == DbEngine.PostgreSql
                 ? "SET search_path = ''; SET TimeZone = 'UTC'; SET DateStyle = 'ISO, YMD'; SET IntervalStyle = 'postgres'; SET extra_float_digits = 1; SET standard_conforming_strings = on; SET bytea_output = 'hex'"
                 : "SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON; SET NUMERIC_ROUNDABORT OFF; SET NOCOUNT OFF", ct);
             return c;

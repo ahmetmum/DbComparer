@@ -273,6 +273,7 @@ public static partial class SchemaComparer
         else if (s.Default != null && (s.DefaultNameIsSystem != t.DefaultNameIsSystem || !s.DefaultNameIsSystem && s.DefaultName != t.DefaultName))
             r.Add((L.T("varsayılan kısıtının adı"), false));
         if (!o.IgnoreCollation && s.Collation != t.Collation) r.Add((L.F($"collation {t.Collation ?? L.T("varsayılan")} → {s.Collation ?? L.T("varsayılan")}"), false));
+        if (s.Comment != t.Comment) r.Add((L.T("açıklama"), false));
         if (s.Identity != t.Identity)
         {
             var ms = (s.Identity ?? t.Identity)!.Contains(',');

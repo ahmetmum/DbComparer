@@ -59,6 +59,8 @@ public sealed class EnvironmentConfig
     public bool Encrypt { get; set; }
     public bool TrustServerCertificate { get; set; }
     public bool IsProduction { get; set; }
+    /// <summary>Dolu ise ortam bir sunucu değil, şema anlık görüntüsüdür (yol workspace dosyasına göre).</summary>
+    public string? SnapshotFile { get; set; }
 }
 
 public sealed class DataTableSettings
@@ -68,6 +70,8 @@ public sealed class DataTableSettings
     public List<string> KeyColumns { get; set; } = [];
     public List<string> IgnoredColumns { get; set; } = [];
     public string? Where { get; set; }
+    /// <summary>"eposta: email, ad: name"</summary>
+    public string? Masks { get; set; }
 }
 
 /// <summary>

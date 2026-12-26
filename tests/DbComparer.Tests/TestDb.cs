@@ -24,16 +24,16 @@ public sealed class TestDb : IAsyncDisposable
     public required DbConnector Admin { get; init; }
     public required string Name { get; init; }
 
-    public static string? Server(DbEngine e) => Environment.GetEnvironmentVariable(e == DbEngine.PostgreSql ? "DBCOMPARER_TEST_PG" : "DBCOMPARER_TEST_MSSQL");
+    public static string? Server(DbEngine e) => Environment.GetEnvironmentVariable(e switch { DbEngine.PostgreSql => "DBCOMPARER_TEST_PG", DbEngine.SqlServer => "DBCOMPARER_TEST_MSSQL", _ => "DBCOMPARER_TEST_MYSQL" });
 
     public static async Task<TestDb> CreateAsync(DbEngine e, string sql)
     {
         var name = "dbct_" + Guid.NewGuid().ToString("N")[..12];
-        var pg = e == DbEngine.PostgreSql;
-        var admin = new DbConnector(e, Server(e)! + (pg ? ";Database=postgres" : ";Initial Catalog=master"));
+        string With(string db) => Server(e)! + (e == DbEngine.SqlServer ? ";Initial Catalog=" : ";Database=") + db;
+        var admin = new DbConnector(e, With(e switch { DbEngine.PostgreSql => "postgres", DbEngine.SqlServer => "master", _ => "mysql" }));
         await using (var c = await admin.OpenAsync())
             await DbConnector.ExecAsync(c, null, $"CREATE DATABASE {name}");
-        var db = new TestDb { Name = name, Admin = admin, K = new(e, Server(e)! + (pg ? $";Database={name}" : $";Initial Catalog={name}")) };
+        var db = new TestDb { Name = name, Admin = admin, K = new(e, With(name)) };
         await db.RunAsync(sql);
         return db;
     }
@@ -43,7 +43,7 @@ public sealed class TestDb : IAsyncDisposable
     {
         await using var c = await K.OpenAsync();
         if (K.Engine == DbEngine.PostgreSql) await DbConnector.ExecAsync(c, null, "RESET search_path");
-        foreach (var b in K.Engine == DbEngine.PostgreSql ? [sql] : sql.ReplaceLineEndings("\n").Split("\nGO\n"))
+        foreach (var b in K.Engine != DbEngine.SqlServer ? [sql] : sql.ReplaceLineEndings("\n").Split("\nGO\n"))
             if (b.Trim() != "") await DbConnector.ExecAsync(c, null, b);
     }
 
@@ -54,6 +54,9 @@ public sealed class TestDb : IAsyncDisposable
         await DbConnector.QueryAsync(c, sql, x => r = x.StrN(0));
         return r;
     }
+
+    /// <summary>Şema adı öneki; MySQL'de şema yoktur.</summary>
+    public static string Prefix(DbEngine e) => e switch { DbEngine.PostgreSql => "public.", DbEngine.SqlServer => "dbo.", _ => "" };
 
     public Task<DbSchema> SchemaAsync() => SchemaReader.ReadAsync(K);
 
@@ -70,6 +73,6 @@ public sealed class TestDb : IAsyncDisposable
     {
         await using var c = await Admin.OpenAsync();
         await DbConnector.ExecAsync(c, null, K.Engine == DbEngine.PostgreSql ? $"DROP DATABASE {Name} WITH (FORCE)"
-            : $"ALTER DATABASE {Name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {Name}");
+            : K.Engine == DbEngine.MySql ? $"DROP DATABASE {Name}" : $"ALTER DATABASE {Name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE {Name}");
     }
 }

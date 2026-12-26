@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbComparer.Core.Connections;
 using DbComparer.Core.Data;
+using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
 using DbComparer.Core.Workspaces;
 
@@ -20,6 +21,7 @@ public sealed partial class DataTableVm : ObservableObject
     [ObservableProperty] string _keyText;
     [ObservableProperty] string _ignoredText;
     [ObservableProperty] string _where;
+    [ObservableProperty] string _maskText;
     [ObservableProperty] string _result = "";
     [ObservableProperty] bool _hasError;
     [ObservableProperty] bool _hasDiff;
@@ -34,18 +36,32 @@ public sealed partial class DataTableVm : ObservableObject
         _keyText = string.Join(", ", saved?.KeyColumns ?? []);
         _ignoredText = string.Join(", ", saved?.IgnoredColumns ?? []);
         _where = saved?.Where ?? "";
+        _maskText = saved?.Masks ?? "";
+    }
+
+    /// <summary>Var olanlara dokunmadan önerileri ekler.</summary>
+    [RelayCommand]
+    void SuggestMasks()
+    {
+        Dictionary<string, MaskKind> now;
+        try { now = DataMask.Parse(MaskText); } catch (FormatException) { now = []; }
+        foreach (var (c, k) in DataMask.Suggest(Target)) now.TryAdd(c, k);
+        if (now.Count == 0) { Result = L.T("Kişisel veriye benzeyen kolon bulunamadı"); return; }
+        MaskText = DataMask.Format(now);
     }
 
     public static List<string> Split(string? s) => [.. (s ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
     public DataTableSettings ToSettings() => new()
     {
         Selected = Selected, KeyColumns = Split(KeyText), IgnoredColumns = Split(IgnoredText), Where = string.IsNullOrWhiteSpace(Where) ? null : Where,
+        Masks = string.IsNullOrWhiteSpace(MaskText) ? null : MaskText,
     };
-    public bool IsDefault => !Selected && string.IsNullOrWhiteSpace(KeyText + IgnoredText + Where);
+    public bool IsDefault => !Selected && string.IsNullOrWhiteSpace(KeyText + IgnoredText + Where + MaskText);
 
     partial void OnKeyTextChanged(string value) => Invalidate();
     partial void OnIgnoredTextChanged(string value) => Invalidate();
     partial void OnWhereChanged(string value) => Invalidate();
+    partial void OnMaskTextChanged(string value) => Invalidate();
     partial void OnSelectedChanged(bool value) => _owner.RefreshCount();
 
     /// <summary>Ayar değişince eski sonuç yanlış satırları aktarmasın.</summary>
@@ -142,6 +158,7 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
     [RelayCommand]
     public async Task LoadTables()
     {
+        if (main.Source?.IsSnapshot == true || main.Target?.IsSnapshot == true) { await main.Dialogs.Message(L.T("Anlık görüntü"), L.T("Anlık görüntüde veri bulunmaz; yalnızca şeması karşılaştırılabilir.")); return; }
         if (await main.ConnectPair() is not { } pair) return;
         DbSchema[]? s = null;
         if (!await main.Run(L.T("Tablolar okunuyor…"), async ct => s = await Task.WhenAll(SchemaReader.ReadAsync(pair[0].k, ct), SchemaReader.ReadAsync(pair[1].k, ct)))) return;
@@ -178,7 +195,7 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
                 try
                 {
                     var s = t.ToSettings();
-                    var spec = DataComparer.CreateSpec(t.Source, t.Target, s.KeyColumns, s.IgnoredColumns, s.Where, p[0].k.Engine);
+                    var spec = DataComparer.CreateSpec(t.Source, t.Target, s.KeyColumns, s.IgnoredColumns, s.Where, p[0].k.Engine, DataMask.Parse(s.Masks), p[1].env.IsProduction);
                     results[t] = (await DataComparer.CompareAsync(p[0].k, p[1].k, spec, new Inline(n => status.Report(L.F($"{i + 1}/{list.Count} {t.Name}: {n:N0} satır"))), ct), null);
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested) { results[t] = (null, e.Message); } // bir tablo diğerlerini durdurmasın
@@ -208,6 +225,16 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
         ShowRows();
         RefreshCount();
     }
+    [RelayCommand]
+    async Task Report()
+    {
+        if (_pair is not { } p) return;
+        var rows = _all.Where(t => t.Selected && (t.Diff != null || t.HasError)).Select(t => new DataReportRow(t.Name, t.Diff?.Count(DiffState.OnlyInSource) ?? 0, t.Diff?.Count(DiffState.Different) ?? 0,
+            t.Diff?.Count(DiffState.OnlyInTarget) ?? 0, t.Diff?.SameCount ?? 0, t.HasError ? t.Result : null)).ToList();
+        if (rows.Count == 0) { await main.Dialogs.Message(L.T("Rapor yok"), L.T("Önce seçili tabloları karşılaştır.")); return; }
+        await main.SaveReport("veri", () => HtmlReport.Data(main.Workspace!.Name, p[0].env.Name, p[1].env.Name, rows));
+    }
+
     [RelayCommand] void SelectRows() => Mark(true);
     [RelayCommand] void ClearRows() => Mark(false);
 
@@ -218,6 +245,12 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
         var diffs = _all.Where(t => t is { Selected: true, Diff: not null }).Select(t => t.Diff!).ToList();
         var defer = DeferForeignKeys;
         var script = DataScriptBuilder.Build(schema, diffs, defer);
+        if (p[0].env.IsProduction && !p[1].env.IsProduction)
+            foreach (var d in diffs.Where(d => d.Rows.Any(r => r.Selected && r.State != DiffState.OnlyInTarget)))
+            {
+                var open = DataMask.Suggest(d.Spec.Target).Keys.Where(c => !d.Spec.Masks.ContainsKey(c) && d.Spec.Columns.Any(x => x.Name == c)).ToList();
+                if (open.Count > 0) script.Warnings.Insert(0, L.F($"{d.Spec.Key}: prod'dan maskelenmeden taşınacak kişisel veri olabilir: {string.Join(", ", open)}"));
+            }
         var ok = await main.Deploy(L.T("Veri aktarımı"), script, p[0].env.Name, p[1].env, p[1].k, _ =>
         {
             // Aktarımdan önce yazılır: uygulama yarıda kapansa bile geri alma dosyası hazır olsun.

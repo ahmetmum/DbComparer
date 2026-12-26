@@ -61,7 +61,7 @@ public class RenameTests
         Assert.DoesNotContain(cmp.Diffs, d => d.State != DiffState.Different && d.Key.Kind != ObjectKind.Function);
 
         await SchemaScriptBuilder.Build(cmp).ExecuteAsync(b.K);
-        Assert.Equal("1", await b.ScalarAsync($"SELECT COUNT(*) FROM {(e == DbEngine.PostgreSql ? "public." : "")}customers WHERE address LIKE '%zmir' AND id = 1"));
+        Assert.Equal("1", await b.ScalarAsync($"SELECT COUNT(*) FROM {TestDb.Prefix(e)}customers WHERE address LIKE '%zmir' AND id = 1"));
         var left = SchemaComparer.Compare(await a.SchemaAsync(), await b.SchemaAsync());
         Assert.Empty(left.Diffs.SelectMany(d => d.Changes.Select(c => $"{d.Key}: {c.Description}")));
 
@@ -70,7 +70,7 @@ public class RenameTests
         foreach (var c in undo.Diffs.SelectMany(d => d.Changes)) c.Selected = !c.IsManual;
         await SchemaScriptBuilder.Build(undo).ExecuteAsync(b.K);
         Assert.Equal(before, await b.SchemaJsonAsync());
-        Assert.Equal("1", await b.ScalarAsync($"SELECT COUNT(*) FROM {(e == DbEngine.PostgreSql ? "public." : "")}customer WHERE adress LIKE '%zmir'"));
+        Assert.Equal("1", await b.ScalarAsync($"SELECT COUNT(*) FROM {TestDb.Prefix(e)}customer WHERE adress LIKE '%zmir'"));
     }
 
     [DbTheory, ClassData(typeof(Engines))]

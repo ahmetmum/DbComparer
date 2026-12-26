@@ -7,7 +7,9 @@ public abstract partial class SqlDialect
 {
     public static readonly SqlDialect Postgres = new PgDialect();
     public static readonly SqlDialect SqlServer = new MsDialect();
-    public static SqlDialect For(DbEngine e) => e == DbEngine.PostgreSql ? Postgres : SqlServer;
+    public static readonly SqlDialect MySql = new MyDialect();
+    public static string EngineName(DbEngine e) => e switch { DbEngine.PostgreSql => "PostgreSQL", DbEngine.SqlServer => "SQL Server", _ => "MySQL / MariaDB" };
+    public static SqlDialect For(DbEngine e) => e switch { DbEngine.PostgreSql => Postgres, DbEngine.SqlServer => SqlServer, _ => MySql };
 
     public abstract string Quote(string name);
     public abstract string Literal(string value);
@@ -15,9 +17,9 @@ public abstract partial class SqlDialect
     /// <summary>Var olan nesneyi silmeden değiştiren ifade; yoksa null (DROP + CREATE gerekir).</summary>
     public abstract string? ReplaceSql(ScriptObject source, ScriptObject target);
 
-    public string Name(string schema, string name) => $"{Quote(schema)}.{Quote(name)}";
+    public string Name(string schema, string name) => schema == "" ? Quote(name) : $"{Quote(schema)}.{Quote(name)}";
     public string Name(TableDef t) => Name(t.Schema, t.Name);
-    public string ConstraintSql(ConstraintDef k) => k.IsSystemNamed ? k.Definition : $"CONSTRAINT {Quote(k.Name)} {k.Definition}";
+    public string ConstraintSql(ConstraintDef k) => k.IsSystemNamed || this == MySql && k.Kind == ConstraintKind.PrimaryKey ? k.Definition : $"CONSTRAINT {Quote(k.Name)} {k.Definition}";
 
     public string CreateTableSql(TableDef t)
     {
@@ -69,6 +71,29 @@ public abstract partial class SqlDialect
             ObjectKind.Sequence => s.Definition.Replace("CREATE SEQUENCE", "ALTER SEQUENCE"),
             _ => null,
         };
+    }
+
+    sealed class MyDialect : SqlDialect
+    {
+        public override string Quote(string name) => $"`{name.Replace("`", "``")}`";
+        // Oturum ters bölüyü kaçış sayar (DbConnector NO_BACKSLASH_ESCAPES'i kapatır).
+        public override string Literal(string value) => $"'{value.Replace("\\", "\\\\").Replace("'", "''")}'";
+
+        public override string ColumnSql(ColumnDef c)
+        {
+            var sb = new StringBuilder($"{Quote(c.Name)} {c.Type}");
+            if (c.Collation != null) sb.Append(" COLLATE ").Append(c.Collation);
+            if (c.Generated != null) sb.Append(" GENERATED ALWAYS AS ").Append(c.Generated);
+            // MariaDB hesaplanan kolonda NULL/NOT NULL kabul etmez.
+            if (c.Generated == null) sb.Append(c.Nullable ? " NULL" : " NOT NULL");
+            if (c.Default != null) sb.Append(c.Default.StartsWith("ON UPDATE", StringComparison.Ordinal) ? " " : " DEFAULT ").Append(c.Default);
+            if (c.Identity != null) sb.Append(" AUTO_INCREMENT");
+            if (c.Comment != null) sb.Append(" COMMENT ").Append(Literal(c.Comment));
+            return sb.ToString();
+        }
+
+        public override string? ReplaceSql(ScriptObject s, ScriptObject t) =>
+            s.Kind == ObjectKind.View ? "CREATE OR REPLACE" + s.Definition["CREATE".Length..] : null;
     }
 
     sealed partial class MsDialect : SqlDialect

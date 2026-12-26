@@ -1,0 +1,64 @@
+name: test
+
+# MySQL ve MariaDB testleri gerçek sunucularda; Windows'a özgü görev zamanlayıcı testi Windows'ta koşar.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['mysql:8.0', 'mysql:8.4', 'mariadb:10.11', 'mariadb:11.4']
+    services:
+      db:
+        image: ${{ matrix.image }}
+        env:
+          MYSQL_ROOT_PASSWORD: x
+          MARIADB_ROOT_PASSWORD: x
+        ports: ['3306:3306']
+    env:
+      DBCOMPARER_TEST_MYSQL: Server=127.0.0.1;Port=3306;User ID=root;Password=x;Pooling=false;AllowUserVariables=true;TreatTinyAsBoolean=false;AllowPublicKeyRetrieval=true
+      DBCOMPARER_SHOTS: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet build DbComparer.slnx -v q -nologo
+      - name: Sunucuyu bekle
+        run: |
+          for i in $(seq 60); do mysql -h127.0.0.1 -uroot -px -e 'SELECT VERSION()' 2>/dev/null && break; sleep 1; done
+          mysql -h127.0.0.1 -uroot -px -e 'SET GLOBAL log_bin_trust_function_creators=1'
+          case '${{ matrix.image }}' in mariadb*) echo DBCOMPARER_TEST_MARIADB=1 >> $GITHUB_ENV;; esac
+      - name: Testler
+        run: |
+          dotnet test tests/DbComparer.Tests --no-build --nologo --logger 'console;verbosity=normal' --blame-hang-timeout 120s > core.log 2>&1 & a=$!
+          dotnet test tests/DbComparer.UiTests --no-build --nologo --logger 'console;verbosity=normal' --blame-hang-timeout 120s > ui.log 2>&1 & b=$!
+          r=0; wait $a || r=1; wait $b || r=1
+          cat core.log ui.log
+          # Herkese açık API'den de okunabilsin diye hatalar açıklama olarak yazılır.
+          grep -hE -A6 '^\s+(Failed|Error Message:)' core.log ui.log | grep -vE '^\s+at |Stack Trace|^--' | head -60 | cut -c1-600 | while read -r l; do echo "::error::$l"; done
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ekranlar-${{ strategy.job-index }}
+          path: shots
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+      - run: dotnet test tests/DbComparer.Tests --nologo

@@ -14,6 +14,8 @@ public sealed class DataTableSpec
     public required List<ColumnDef> Columns { get; init; }
     public string? Where { get; init; }
     public List<string> Notes { get; init; } = [];
+    /// <summary>Kaynaktan okunur okunmaz uygulanır; gerçek değer ekrana ve script'e hiç girmez.</summary>
+    public Dictionary<string, MaskKind> Masks { get; init; } = [];
     public ObjectKey Key => Target.Key;
 }
 
@@ -35,6 +37,7 @@ public sealed class TableDataDiff
 
 public static class DataComparer
 {
+    static readonly HashSet<string> MyUnsupported = ["geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geomcollection", "geometrycollection", "vector"];
     static readonly HashSet<string> MsUnsupported = ["timestamp", "rowversion", "geography", "geometry", "sql_variant", "image"];
 
     /// <summary>Anahtar adayları: PK, UNIQUE kısıt, filtresiz benzersiz index.</summary>
@@ -47,7 +50,8 @@ public static class DataComparer
     }
 
     public static DataTableSpec CreateSpec(TableDef source, TableDef target, IReadOnlyCollection<string>? key = null,
-        IReadOnlyCollection<string>? ignored = null, string? where = null, DbEngine engine = DbEngine.PostgreSql)
+        IReadOnlyCollection<string>? ignored = null, string? where = null, DbEngine engine = DbEngine.PostgreSql,
+        IReadOnlyDictionary<string, MaskKind>? masks = null, bool targetIsProduction = false)
     {
         var k = key is { Count: > 0 } ? key.ToList() : DefaultKey(target);
         var name = $"{target.Schema}.{target.Name}";
@@ -55,37 +59,63 @@ public static class DataComparer
         var notes = new List<string>();
         var src = source.Columns.ToDictionary(c => c.Name);
         var cols = new List<ColumnDef>();
+        var mask = new Dictionary<string, MaskKind>();
+        var unique = target.Constraints.Where(x => x.Kind == ConstraintKind.Unique).SelectMany(x => x.Columns).Concat(target.Indexes.Where(i => i.IsUnique).SelectMany(i => i.KeyColumns)).ToHashSet();
+        foreach (var (n, kind) in masks ?? new Dictionary<string, MaskKind>())
+        {
+            var c = target.Columns.FirstOrDefault(c => c.Name == n) ?? throw new InvalidOperationException(L.F($"{name}: maskelenecek '{n}' kolonu yok."));
+            if (k.Contains(n) || target.Constraints.Any(x => x.Kind is ConstraintKind.PrimaryKey or ConstraintKind.ForeignKey && x.Columns.Contains(n)))
+                throw new InvalidOperationException(L.F($"{name}: '{n}' bir anahtar; maskelenirse satırlar eşleşmez."));
+            if (kind == MaskKind.Null ? !c.Nullable : !DataMask.IsText(c))
+                throw new InvalidOperationException(kind == MaskKind.Null ? L.F($"{name}: '{n}' NULL olamaz; başka bir maskeleme seç.") : L.F($"{name}: '{n}' metin değil ({c.Type}); yalnızca null ile maskelenebilir."));
+            // Ad listesi kısadır; benzersiz kolonda çakışır.
+            mask[n] = kind == MaskKind.Name && unique.Contains(n) ? MaskKind.Text : kind;
+            if (kind == MaskKind.Digits && unique.Contains(n)) notes.Add(L.F($"'{n}' benzersiz; rakam maskesi nadiren çakışabilir"));
+        }
+        if (targetIsProduction && mask.Count > 0)
+        {
+            notes.Add(L.F($"Prod'a maskeli veri yazılmaz, atlandı: {string.Join(", ", mask.Keys)}"));
+            ignored = [.. ignored ?? [], .. mask.Keys];
+            mask = [];
+        }
         foreach (var c in target.Columns)
         {
             var inKey = k.Contains(c.Name);
             if (!inKey && ignored?.Contains(c.Name) == true) continue;
             if (!src.Remove(c.Name, out var s)) { notes.Add(L.F($"'{c.Name}' yalnızca hedefte var, atlandı")); continue; }
             if (c.Generated != null || s.Generated != null) continue;
-            if (engine == DbEngine.SqlServer && MsUnsupported.Contains(c.Type)) { notes.Add(L.F($"'{c.Name}' ({c.Type}) karşılaştırılamıyor, atlandı")); continue; }
+            if (engine == DbEngine.SqlServer && MsUnsupported.Contains(c.Type) || engine == DbEngine.MySql && MyUnsupported.Contains(c.Type)) { notes.Add(L.F($"'{c.Name}' ({c.Type}) karşılaştırılamıyor, atlandı")); continue; }
             cols.Add(c);
         }
         foreach (var s in src.Keys) notes.Add(L.F($"'{s}' yalnızca kaynakta var, atlandı (önce şemayı aktar)"));
         foreach (var x in k)
             if (cols.All(c => c.Name != x)) throw new InvalidOperationException(L.F($"{name}: anahtar kolon '{x}' iki tarafta da karşılaştırılabilir değil."));
-        return new() { Source = source, Target = target, KeyColumns = k, Columns = cols, Where = string.IsNullOrWhiteSpace(where) ? null : where.Trim(), Notes = notes };
+        return new() { Source = source, Target = target, KeyColumns = k, Columns = cols, Where = string.IsNullOrWhiteSpace(where) ? null : where.Trim(), Notes = notes, Masks = mask };
     }
 
     /// <summary>İki tarafı da anahtar sırasıyla akıtır; yalnızca farklı satırlar bellekte tutulur.</summary>
     public static async Task<TableDataDiff> CompareAsync(DbConnector source, DbConnector target, DataTableSpec spec,
-        IProgress<long>? progress = null, CancellationToken ct = default)
+        IProgress<long>? progress = null, CancellationToken ct = default, DataMask? mask = null)
     {
         var engine = source.Engine;
         var keyIdx = spec.KeyColumns.Select(k => spec.Columns.FindIndex(c => c.Name == k)).ToArray();
         var src = spec.Source.Columns.ToDictionary(c => c.Name);
         var integer = spec.KeyColumns.Select(k => IsInteger(src[k].Type) && IsInteger(spec.Target.Columns.First(c => c.Name == k).Type)).ToArray();
-        var loose = spec.Columns.Select(c => engine == DbEngine.PostgreSql && c.Type.StartsWith("numeric")).ToArray();
+        var loose = spec.Columns.Select(c => engine == DbEngine.PostgreSql && c.Type.StartsWith("numeric") || engine == DbEngine.MySql && c.Type.StartsWith("decimal")).ToArray();
         var cmp = new KeyComparer(keyIdx, integer, engine);
         var result = new TableDataDiff { Spec = spec };
+        var masks = spec.Columns.Select((c, i) => (c, i)).Where(x => spec.Masks.ContainsKey(x.c.Name)).Select(x => (x.i, x.c, kind: spec.Masks[x.c.Name])).ToList();
+        var masker = masks.Count > 0 ? mask ?? DataMask.Local() : null;
+        string?[]? Mask(string?[]? row)
+        {
+            if (row != null) foreach (var (i, c, kind) in masks) row[i] = masker!.Apply(row[i], kind, c);
+            return row;
+        }
 
         await using var a = await RowStream.OpenAsync(source, BuildSelect(engine, spec, spec.Source, integer), spec, cmp, L.T("Kaynak"), ct);
         await using var b = await RowStream.OpenAsync(target, BuildSelect(engine, spec, spec.Target, integer), spec, cmp, L.T("Hedef"), ct);
         var next = await Task.WhenAll(a.NextAsync(ct), b.NextAsync(ct));
-        var (s, t) = (next[0], next[1]);
+        var (s, t) = (Mask(next[0]), next[1]);
         long n = 0;
         while (s != null || t != null)
         {
@@ -94,7 +124,7 @@ public static class DataComparer
             if (order < 0)
             {
                 result.Rows.Add(new() { State = DiffState.OnlyInSource, Source = s, Selected = true });
-                s = await a.NextAsync(ct);
+                s = Mask(await a.NextAsync(ct));
             }
             else if (order > 0)
             {
@@ -107,7 +137,7 @@ public static class DataComparer
                 for (var i = 0; i < s!.Length && same; i++) same = Same(s[i], t![i], loose[i]);
                 if (same) result.SameCount++;
                 else result.Rows.Add(new() { State = DiffState.Different, Source = s, Target = t, Selected = true });
-                s = await a.NextAsync(ct);
+                s = Mask(await a.NextAsync(ct));
                 t = await b.NextAsync(ct);
             }
         }
@@ -120,7 +150,7 @@ public static class DataComparer
 
     static string TrimScale(string s) => s.Contains('.') ? s.TrimEnd('0').TrimEnd('.') : s;
 
-    static bool IsInteger(string type) => type is "smallint" or "integer" or "bigint" or "int" or "tinyint";
+    static bool IsInteger(string type) => type is "smallint" or "integer" or "bigint" or "int" or "tinyint" or "mediumint" or "int unsigned" or "smallint unsigned" or "mediumint unsigned" or "tinyint unsigned" or "tinyint(1)";
 
     static string BuildSelect(DbEngine engine, DataTableSpec spec, TableDef side, bool[] integerKeys)
     {
@@ -129,12 +159,24 @@ public static class DataComparer
         // 't.' şart: PostgreSQL yalın adı, metne çevrilmiş çıktı kolonu sayar ve sayıları metin gibi sıralar.
         // Sıralama iki sunucunun collation'ından bağımsız, C# tarafıyla birebir aynı olmalı.
         string Order(string k, int i) => integerKeys[i] ? $"t.{d.Quote(k)}"
+            : engine == DbEngine.MySql ? $"CAST({MyText($"t.{d.Quote(k)}", types[k])} AS BINARY)" // UTF-8 bayt sırası = kod noktası sırası
             : engine == DbEngine.PostgreSql ? $"t.{d.Quote(k)}::text COLLATE \"C\"" : $"{MsText($"t.{d.Quote(k)}", types[k])} COLLATE Latin1_General_BIN2";
-        var cols = spec.Columns.Select(c => engine == DbEngine.PostgreSql ? $"{d.Quote(c.Name)}::text" : MsText(d.Quote(c.Name), types[c.Name]));
+        var cols = spec.Columns.Select(c => engine == DbEngine.PostgreSql ? $"{d.Quote(c.Name)}::text" : engine == DbEngine.MySql ? MyText(d.Quote(c.Name), types[c.Name]) : MsText(d.Quote(c.Name), types[c.Name]));
         return $"SELECT {string.Join(", ", cols)} FROM {d.Name(side)} t"
                + (spec.Where is { } w ? $" WHERE (\n{w}\n)" : "")
                + $" ORDER BY {string.Join(", ", spec.KeyColumns.Select(Order))}";
     }
+
+    static string MyText(string col, string type) => MyBase(type) switch
+    {
+        // float metne 6 basamakla çevrilir; double'a genişletilince kayıp olmaz.
+        "float" => $"CAST({col} + 0e0 AS CHAR)",
+        "bit" => $"CAST({col} + 0 AS CHAR)",
+        "binary" or "varbinary" or "tinyblob" or "blob" or "mediumblob" or "longblob" => $"HEX({col})",
+        _ => $"CAST({col} AS CHAR)",
+    };
+
+    internal static string MyBase(string type) => type.Split('(', ' ')[0];
 
     /// <summary>Değeri kayıpsız metne çevirir; geri dönüşü <see cref="DataScriptBuilder"/> aynı stille yapar.</summary>
     static string MsText(string col, string type)
@@ -168,7 +210,7 @@ public static class DataComparer
             {
                 var (x, y) = (a[idx[i]]!, b[idx[i]]!);
                 var c = integer[i] ? long.Parse(x).CompareTo(long.Parse(y))
-                    : engine == DbEngine.PostgreSql ? CodePoint(x, y) : string.CompareOrdinal(x, y);
+                    : engine != DbEngine.SqlServer ? CodePoint(x, y) : string.CompareOrdinal(x, y);
                 if (c != 0) return c;
             }
             return 0;

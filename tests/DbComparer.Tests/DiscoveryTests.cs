@@ -8,16 +8,16 @@ public class DiscoveryTests
     [DbTheory, ClassData(typeof(Engines))]
     public async Task Ortam_bilgisi_okunur(DbEngine e)
     {
-        await using var db = await TestDb.CreateAsync(e, "CREATE TABLE a (id int); CREATE TABLE b (id int);");
+        await using var db = await TestDb.CreateAsync(e, "CREATE TABLE a (id int PRIMARY KEY); CREATE TABLE b (id int);");
         var i = await DbDiscovery.ReadAsync(db.K);
         Assert.Equal(2, i.Tables);
-        Assert.True(i.Major >= 12);
-        Assert.StartsWith(e == DbEngine.PostgreSql ? "PostgreSQL " : "SQL Server 20", i.Product);
-        Assert.True(i.SizeBytes > 1 << 20);
+        Assert.True(i.Major >= (e == DbEngine.MySql ? 8 : 12));
+        Assert.StartsWith(e switch { DbEngine.PostgreSql => "PostgreSQL ", DbEngine.SqlServer => "SQL Server 20", _ => "M" }, i.Product);
+        Assert.True(i.SizeBytes > (e == DbEngine.MySql ? 1 << 14 : 1 << 20));
         Assert.True(i.CanChangeSchema && i.CanCreateDatabase && !i.ReadOnly && !i.HasEfHistory);
         Assert.Empty(i.Warnings);
         Assert.NotEmpty(i.Collation);
-        await db.RunAsync("CREATE TABLE \"__EFMigrationsHistory\" (id int)");
+        await db.RunAsync($"CREATE TABLE {SqlDialect.For(e).Quote("__EFMigrationsHistory")} (id int)");
         Assert.True((await DbDiscovery.ReadAsync(db.K)).HasEfHistory);
     }
 

@@ -129,7 +129,7 @@ public static partial class Renames
         return p.Any(char.IsDigit) || q.Any(char.IsDigit) ? 0 : 1 - (double)Distance(p, q) / Math.Max(p.Length, q.Length);
     }
 
-    static List<string> Words(string s) => [.. WordPattern().Matches(s).Select(m => m.Value.ToLowerInvariant())];
+    internal static List<string> Words(string s) => [.. WordPattern().Matches(s).Select(m => m.Value.ToLowerInvariant())];
     [GeneratedRegex(@"\d+|\p{Lu}+(?!\p{Ll})|\p{Lu}?\p{Ll}+")] private static partial Regex WordPattern();
 
     static int Distance(string a, string b)
@@ -162,8 +162,9 @@ public static partial class Renames
 
         var kind = r.Kind == RenameKind.Table ? ObjectKind.Table : ObjectKind.Sequence;
         var (from, to) = (new ObjectKey(kind, r.Schema, r.From), new ObjectKey(kind, r.Schema, r.To));
-        var full = new Regex($@"(?<![\w"".\]`]){Regex.Escape(Ident(r.Schema, e))}\.{Regex.Escape(Ident(r.From, e))}(?![\w""\]`])");
-        var name = $"{Ident(r.Schema, e)}.{Ident(r.To, e)}";
+        // MySQL'de şema adı yazılmaz; ad yalnızca tablo beklenen yerde aranır.
+        var full = e == DbEngine.MySql ? new Regex($@"(?<=\b(?:REFERENCES|ON) ){Regex.Escape(Ident(r.From, e))}") : new Regex($@"(?<![\w"".\]`]){Regex.Escape(Ident(r.Schema, e))}\.{Regex.Escape(Ident(r.From, e))}(?![\w""\]`])");
+        var name = e == DbEngine.MySql ? Ident(r.To, e) : $"{Ident(r.Schema, e)}.{Ident(r.To, e)}";
         string? Fix(string? s) => s == null ? null : full.Replace(s, _ => name);
         foreach (var t in d.Tables)
         {
@@ -184,7 +185,8 @@ public static partial class Renames
             {
                 o.Name = r.To + o.Name[r.From.Length..];
                 // SQL Server trigger metnini güncellemez; metin eski kalmalı ki kaynaktakiyle değiştirilsin.
-                if (e != DbEngine.SqlServer) (o.Definition, o.DropSql) = (Quoted(Fix(o.Definition)!), Quoted(o.DropSql));
+                if (e == DbEngine.MySql) o.Definition = full.Replace(o.Definition, _ => name, 1);
+                else if (e != DbEngine.SqlServer) (o.Definition, o.DropSql) = (Quoted(Fix(o.Definition)!), Quoted(o.DropSql));
             }
             else (o.Name, o.Definition, o.DropSql) = (Fix(o.Name)!, Fix(o.Definition)!, Fix(o.DropSql)!);
         }

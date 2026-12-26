@@ -97,7 +97,7 @@ public static partial class EfDrift
             await using (var c = await shadow.OpenAsync(ct))
             {
                 if (pg) await DbConnector.ExecAsync(c, null, "RESET search_path", ct);
-                foreach (var batch in scripts.SelectMany(s => pg ? [s] : GoLine().Split(s)))
+                foreach (var batch in scripts.SelectMany(s => Batches(server.Engine, s)))
                 {
                     if (string.IsNullOrWhiteSpace(batch)) continue;
                     try { await DbConnector.ExecAsync(c, null, batch, ct); }
@@ -112,11 +112,29 @@ public static partial class EfDrift
             try
             {
                 await using var admin = await server.OpenAsync(CancellationToken.None);
-                if (!pg) await DbConnector.ExecAsync(admin, null, $"ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
+                if (server.Engine == DbEngine.SqlServer) await DbConnector.ExecAsync(admin, null, $"ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
                 await DbConnector.ExecAsync(admin, null, $"DROP DATABASE {name}");
             }
             catch (System.Data.Common.DbException e) { throw new EfToolException(L.F($"Geçici veritabanı '{name}' silinemedi, elle silmen gerekiyor:\n{e.Message}"), e); }
         }
+    }
+
+    internal static IEnumerable<string> Batches(DbEngine engine, string sql)
+    {
+        if (engine == DbEngine.PostgreSql) return [sql];
+        if (engine == DbEngine.SqlServer) return GoLine().Split(sql);
+        // MySQL istemcisinin DELIMITER komutunu sunucu tanımaz; bloklar burada ayrılır.
+        var parts = new List<string>();
+        var (sb, end) = (new System.Text.StringBuilder(), ";");
+        void Flush() { if (sb.ToString().Trim() is { Length: > 0 } x) parts.Add(x); sb.Clear(); }
+        foreach (var line in sql.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (line.TrimStart().StartsWith("DELIMITER ", StringComparison.OrdinalIgnoreCase)) { Flush(); end = line.Trim()["DELIMITER ".Length..].Trim(); }
+            else if (end != ";" && line.TrimEnd().EndsWith(end, StringComparison.Ordinal)) { sb.Append(line.TrimEnd()[..^end.Length]); Flush(); }
+            else sb.Append(line).Append('\n');
+        }
+        Flush();
+        return parts;
     }
 
     [GeneratedRegex(@"^\s*GO\s*;?\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline)] internal static partial Regex GoLine();

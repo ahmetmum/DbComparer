@@ -30,17 +30,25 @@ sealed class FakeDialogs : IDialogs
     public Task<PasswordAnswer?> AskPassword(EnvironmentConfig env) => Task.FromResult<PasswordAnswer?>(new("x", false));
     public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test) => Task.FromResult<EnvironmentAnswer?>(null);
     public Task<(string name, DbEngine engine)?> NewWorkspace() => Task.FromResult<(string, DbEngine)?>(null);
-    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction) { OnPreview?.Invoke(title, script, target, isProduction); return Task.FromResult(true); }
-    public Task<string?> PickOpen(string title) => Task.FromResult<string?>(null);
-    public Task<string?> PickSave(string title, string suggested, string extension) => Task.FromResult<string?>(null);
+    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true) { OnPreview?.Invoke(title, script, target, isProduction); return Task.FromResult(true); }
+    public Task<string?> PickOpen(string title, string extension = Workspace.Extension) => Task.FromResult<string?>(null);
+    public Task<string?> PickSave(string title, string suggested, string extension) => Task.FromResult(SaveTo?.Invoke(extension));
     public Task<string?> PickFolder(string title) => Task.FromResult<string?>(null);
+    public Func<string, string>? SaveTo;
+    public List<string> Opened { get; } = [];
+    public Task<ScheduleAnswer?> Schedule(string reference, bool exists, IReadOnlyList<string> missing) => Task.FromResult<ScheduleAnswer?>(null);
+    public Task OpenFile(string path) { Opened.Add(path); return Task.CompletedTask; }
 }
 
 public class AppFlowTests
 {
-    static EnvironmentConfig Env(string name, TestDb db, bool prod = false) => db.K.Engine == DbEngine.PostgreSql
+    static EnvironmentConfig Env(string name, TestDb db, bool prod = false) => db.K.Engine == DbEngine.MySql
+        ? new() { Name = name, Host = "127.0.0.1", Port = (int)new MySqlConnector.MySqlConnectionStringBuilder(TestDb.Server(DbEngine.MySql)!).Port, User = "root", Database = db.Name, IsProduction = prod, TrustServerCertificate = true }
+        : db.K.Engine == DbEngine.PostgreSql
         ? new() { Name = name, Host = "127.0.0.1", Port = new Npgsql.NpgsqlConnectionStringBuilder(TestDb.Server(DbEngine.PostgreSql)).Port, User = "postgres", Database = db.Name, IsProduction = prod }
         : new() { Name = name, Host = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(TestDb.Server(DbEngine.SqlServer)).DataSource, UseWindowsAuth = true, Database = db.Name, IsProduction = prod };
+
+    static string Tag(DbEngine e) => e switch { DbEngine.PostgreSql => "pg", DbEngine.SqlServer => "ms", _ => "my" };
 
     static void Shot(TopLevel w, string name)
     {
@@ -58,14 +66,15 @@ public class AppFlowTests
         var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
         Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
         var pg = e == DbEngine.PostgreSql;
-        string Sql(string w) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{(pg ? "pg" : "ms")}_{w}.sql"));
-        string Ef(params string[] ids) => pg
+        string Sql(string w) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{Tag(e)}_{w}.sql"));
+        string Ef(params string[] ids) => e == DbEngine.MySql
+            ? "CREATE TABLE `__EFMigrationsHistory` (`MigrationId` varchar(150) PRIMARY KEY, `ProductVersion` varchar(32) NOT NULL);" + string.Concat(ids.Select(i => $"INSERT INTO `__EFMigrationsHistory` VALUES ('{i}','10.0.1');")) : pg
             ? "CREATE TABLE public.\"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32) NOT NULL);" + string.Concat(ids.Select(i => $"INSERT INTO public.\"__EFMigrationsHistory\" VALUES ('{i}','10.0.1');"))
             : "\nGO\nCREATE TABLE dbo.__EFMigrationsHistory (MigrationId nvarchar(150) NOT NULL CONSTRAINT PK_EF PRIMARY KEY, ProductVersion nvarchar(32) NOT NULL);" + string.Concat(ids.Select(i => $"INSERT dbo.__EFMigrationsHistory VALUES ('{i}','10.0.1');"));
         const string settings = "CREATE TABLE settings (code varchar(50) NOT NULL PRIMARY KEY, val varchar(100), sort_order int);";
         const string devRows = "INSERT INTO settings VALUES ('kdv','20',1),('para_birimi','TRY',2),('dil','tr-TR',3),('tema','koyu',4);";
         const string testRows = "INSERT INTO settings VALUES ('kdv','18',1),('dil','tr-TR',3),('eski_ayar','1',9);";
-        string go = pg ? "" : "\nGO\n";
+        string go = e != DbEngine.SqlServer ? "" : "\nGO\n";
         await using var dev = await TestDb.CreateAsync(e, Sql("dev") + go + settings + devRows + Ef("20260101_Init", "20260215_Siparis", "20260301_Kdv"));
         await using var test = await TestDb.CreateAsync(e, Sql("test") + go + settings + testRows + Ef("20260101_Init", "20260301_Kdv"));
         await using var prod = await TestDb.CreateAsync(e, Sql("test") + go + settings + testRows + Ef("20260101_Init"));
@@ -78,7 +87,7 @@ public class AppFlowTests
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
         await session.Dispatch(async () =>
         {
-            var tag = pg ? "pg" : "ms";
+            var tag = Tag(e);
             var d = new FakeDialogs();
             var vm = new MainViewModel(d);
             var w = new MainWindow { DataContext = vm };
@@ -91,7 +100,7 @@ public class AppFlowTests
             Assert.Empty(d.Messages);
             Assert.Equal(["Test", "Prod"], vm.Overview.Columns);
             Assert.NotEmpty(vm.Overview.Rows);
-            Assert.All(vm.Environments, x => Assert.Contains(pg ? "PostgreSQL " : "SQL Server 20", x.InfoLine));
+            Assert.All(vm.Environments, x => Assert.Contains(e switch { DbEngine.PostgreSql => "PostgreSQL ", DbEngine.SqlServer => "SQL Server 20", _ => "M" }, x.InfoLine));
             Assert.Equal("", vm.Overview.VersionNote);
             Shot(w, $"{tag}-1-ozet");
 
@@ -104,7 +113,7 @@ public class AppFlowTests
             vm.SelectedTab = 1;
             await vm.Schema.Compare();
             Assert.Empty(d.Messages);
-            vm.Schema.Selected = vm.Schema.Items.First(i => i.Name.EndsWith(pg ? "type_change" : "TypeChange"));
+            vm.Schema.Selected = vm.Schema.Items.First(i => i.Name.EndsWith(e == DbEngine.SqlServer ? "TypeChange" : "type_change"));
             Shot(w, $"{tag}-3-sema");
             d.OnPreview = (title, script, target, isProd) =>
             {
@@ -123,7 +132,7 @@ public class AppFlowTests
             vm.SelectedTab = 2;
             await vm.Data.LoadTables();
             Assert.DoesNotContain(vm.Data.Tables, t => t.Name.Contains("EFMigrations"));
-            vm.Data.Tables.Single(t => t.Name.EndsWith(".settings")).Selected = true;
+            vm.Data.Tables.Single(t => t.Target.Name == "settings").Selected = true;
             await vm.Data.Compare();
             Assert.Equal(3, vm.Data.SelectedCount); // 2 yeni + 1 güncelleme; silme seçili değil
             Shot(w, $"{tag}-5-veri");
@@ -134,18 +143,54 @@ public class AppFlowTests
             vm.SelectedTab = 2;
             await vm.Data.PreviewCommand.ExecuteAsync(null);
             Assert.Empty(d.Messages);
-            var s = pg ? "public" : "dbo";
-            Assert.Equal("5", await test.ScalarAsync($"SELECT COUNT(*) FROM {s}.settings"));
-            Assert.Equal("20", await test.ScalarAsync($"SELECT val FROM {s}.settings WHERE code='kdv'"));
+            var s = TestDb.Prefix(e);
+            Assert.Equal("5", await test.ScalarAsync($"SELECT COUNT(*) FROM {s}settings"));
+            Assert.Equal("20", await test.ScalarAsync($"SELECT val FROM {s}settings WHERE code='kdv'"));
+
+            // Rapor ve anlık görüntü
+            d.SaveTo = ext => Path.Combine(home, "cikti" + ext);
+            await vm.Data.ReportCommand.ExecuteAsync(null);
+            Assert.EndsWith("cikti.html", Assert.Single(d.Opened));
+            await vm.Overview.Compare();
+            await vm.Overview.ReportCommand.ExecuteAsync(null);
+            Assert.Contains("type", File.ReadAllText(Path.Combine(home, "cikti.html")), StringComparison.OrdinalIgnoreCase);
+            if (Environment.GetEnvironmentVariable("DBCOMPARER_SHOTS") is { } shots) File.Copy(Path.Combine(home, "cikti.html"), Path.Combine(shots, $"{tag}-rapor.html"), true);
+            await vm.TakeSnapshotCommand.ExecuteAsync(vm.Environments[0]);
+            Assert.Empty(d.Messages);
+            var snap = vm.Environments.Single(x => x.IsSnapshot);
+            Assert.Equal("cikti.dbsnap", snap.Config.SnapshotFile);
+            vm.Target = snap;
+            await vm.Schema.Compare();
+            Assert.Empty(vm.Schema.Items);
+            vm.Source = vm.Environments[1];
+            await vm.Schema.Compare();
+            Assert.NotEmpty(vm.Schema.Items);
+            var previewed = 0;
+            d.OnPreview = (_, _, _, _) => previewed++;
+            var saved = File.ReadAllText(Path.Combine(home, "cikti.dbsnap"));
+            foreach (var x in vm.Schema.Items) x.SelectAll(true);
+            await vm.Schema.PreviewCommand.ExecuteAsync(null);
+            Assert.Equal(1, previewed);
+            Assert.Equal(saved, File.ReadAllText(Path.Combine(home, "cikti.dbsnap"))); // anlık görüntüye yazılmaz
+            await vm.Data.LoadTables();
+            Assert.Contains("Anlık görüntü", Assert.Single(d.Messages));
+            d.Messages.Clear();
+            vm.SelectedTab = 0;
+            await vm.Overview.Compare();
+            Shot(w, $"{tag}-11-anlik");
+            vm.SelectedTab = 2;
+            await vm.RemoveEnvironmentCommand.ExecuteAsync(snap);
+            vm.Source = vm.Environments[0];
+            d.OnPreview = null;
 
             // Yön değiştir: Prod hedefte ad yazılmadan yazılmamalı
             vm.Target = vm.Environments[2];
             await vm.Data.LoadTables();
-            Assert.True(vm.Data.Tables.Single(t => t.Name.EndsWith(".settings")).Selected); // seçim workspace'ten geldi
+            Assert.True(vm.Data.Tables.Single(t => t.Target.Name == "settings").Selected); // seçim workspace'ten geldi
             await vm.Data.Compare();
             await vm.Data.PreviewCommand.ExecuteAsync(null);
             Assert.Equal(1, d.ProductionAsked);
-            Assert.Equal("18", await prod.ScalarAsync($"SELECT val FROM {s}.settings WHERE code='kdv'"));
+            Assert.Equal("18", await prod.ScalarAsync($"SELECT val FROM {s}settings WHERE code='kdv'"));
             vm.SwapCommand.Execute(null);
             Assert.Equal(("Prod", "Dev"), (vm.Source!.Name, vm.Target!.Name));
             Assert.False(vm.Data.IsLoaded); // yön değişince eski sonuç kalmaz
@@ -161,6 +206,7 @@ public class AppFlowTests
     [DbTheory, ClassData(typeof(Engines))]
     public async Task Elle_degisiklik_denetimi(DbEngine e)
     {
+        if (e == DbEngine.MySql) return; // örnek EF projesinde MySQL sağlayıcısı yok
         var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
         Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
         var pg = e == DbEngine.PostgreSql;
@@ -193,19 +239,19 @@ public class AppFlowTests
             Assert.Equal(1, vm.Ef.View);
             Assert.All(vm.Ef.Drifts, x => Assert.Equal("Prod", x.Environment));
             Assert.Equal(["Products", "ProductNames"], vm.Ef.Drifts.Select(x => x.Name.Split('.')[1]));
-            Shot(w, $"{(pg ? "pg" : "ms")}-8-elle");
+            Shot(w, $"{Tag(e)}-8-elle");
 
             vm.Target = vm.Environments.Single(x => x.Name == "Test");
             await vm.Ef.Check();
             Assert.Contains("2 bekleyen", vm.Ef.Summary);
             Assert.Contains("0 kodda yok", vm.Ef.Summary);
-            Shot(w, $"{(pg ? "pg" : "ms")}-9-bekleyen");
+            Shot(w, $"{Tag(e)}-9-bekleyen");
             d.OnPreview = (title, script, target, isProd) =>
             {
                 Assert.Contains("Test", title);
                 var preview = new WindowDialogs(w).CreatePreview(title, script, target, isProd);
                 preview.Show();
-                Shot(preview, $"{(pg ? "pg" : "ms")}-10-migration-onizleme");
+                Shot(preview, $"{Tag(e)}-10-migration-onizleme");
                 preview.Close();
             };
             await vm.Ef.ApplyPending();
@@ -251,12 +297,79 @@ public class AppFlowTests
     }
 
     [DbTheory, ClassData(typeof(Engines))]
+    public async Task Yeniden_adlandirma_reddedilir_ve_maske_uygulanir(DbEngine e)
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        static string Table(string mail) => $"CREATE TABLE customers (id int NOT NULL PRIMARY KEY, name varchar(50), {mail} varchar(80), phone varchar(20));";
+        await using var prod = await TestDb.CreateAsync(e, Table("email") + "INSERT INTO customers VALUES (1,'Ayse Yilmaz','ayse@firma.com','0532 111 22 33'),(2,'Ali Kaya','ali@firma.com',NULL);");
+        await using var dev = await TestDb.CreateAsync(e, Table("mail") + "INSERT INTO customers VALUES (2,'x','x','1');");
+        var file = Path.Combine(home, "a.dbcmp");
+        new Workspace { Name = "Sipariş uygulaması", Engine = e, Environments = [Env("Dev", dev), Env("Prod", prod, true)] }.Save(file);
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(async () =>
+        {
+            var d = new FakeDialogs();
+            var vm = new MainViewModel(d);
+            var w = new MainWindow { DataContext = vm };
+            w.Show();
+            await vm.Load(file);
+            vm.SwapCommand.Execute(null);
+            vm.SelectedTab = 1;
+            await vm.Schema.Compare();
+            var c = vm.Schema.Selected!.Changes.Single();
+            Assert.True(c.CanReject && c.Selected);
+            Shot(w, $"{Tag(e)}-12-ad");
+            c.RejectCommand.Execute(null);
+            Assert.Equal(2, vm.Schema.Selected!.Changes.Count);
+            Assert.Single(Workspace.Load(file).RejectedRenames);
+            vm.Workspace!.RejectedRenames.Clear();
+            await vm.Schema.Compare();
+            await vm.Schema.PreviewCommand.ExecuteAsync(null);
+            Assert.Empty(vm.Schema.Items);
+
+            vm.SelectedTab = 2;
+            await vm.Data.LoadTables();
+            var t = Assert.Single(vm.Data.Tables);
+            t.Selected = true;
+            await vm.Data.Compare();
+            var warned = 0;
+            d.OnPreview = (_, script, _, _) => { warned += script.Warnings.Count(x => x.Contains("email")); script.Statements.Clear(); };
+            await vm.Data.PreviewCommand.ExecuteAsync(null);
+            Assert.Equal(1, warned);
+            await vm.Data.LoadTables();
+            t = Assert.Single(vm.Data.Tables);
+            t.SuggestMasksCommand.Execute(null);
+            Assert.Equal("name: name, email: email, phone: digits", t.MaskText);
+            t.Selected = true;
+            await vm.Data.Compare();
+            Shot(w, $"{Tag(e)}-13-maske");
+            d.OnPreview = (_, script, _, _) => { Assert.DoesNotContain("firma.com", script.ToText()); Assert.DoesNotContain("0532", script.ToText()); };
+            await vm.Data.PreviewCommand.ExecuteAsync(null);
+            Assert.Empty(d.Messages);
+            Assert.Equal("2", await dev.ScalarAsync($"SELECT COUNT(*) FROM {TestDb.Prefix(e)}customers WHERE email LIKE '%@example.com'"));
+            Assert.Contains("Aynı", t.Result);
+
+            foreach (var dialog in new[] { WindowDialogs.CreateCheckNotice("DbComparer: Sipariş", "2 ortamda şema farkı var; sonuç son kontrolden bu yana değişti.", file) })
+            {
+                dialog.Show();
+                Shot(dialog, "bildirim");
+                dialog.Close();
+            }
+            w.Close();
+            return true;
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [DbTheory, ClassData(typeof(Engines))]
     public async Task Ingilizce_arayuzde_cevrilmemis_metin_kalmaz(DbEngine e)
     {
         var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
         Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
         var pg = e == DbEngine.PostgreSql;
-        string Sql(string w) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{(pg ? "pg" : "ms")}_{w}.sql"));
+        string Sql(string w) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{Tag(e)}_{w}.sql"));
         await using var dev = await TestDb.CreateAsync(e, Sql("dev"));
         await using var test = await TestDb.CreateAsync(e, Sql("test"));
         var file = Path.Combine(home, "a.dbcmp");
@@ -277,7 +390,7 @@ public class AppFlowTests
                 Assert.Contains("tables", vm.Environments[0].InfoLine);
                 Assert.Contains("Can change the schema", vm.Environments[0].InfoTip);
                 await vm.Overview.Compare();
-                Shot(w, $"{(pg ? "pg" : "ms")}-en-1");
+                Shot(w, $"{Tag(e)}-en-1");
                 vm.SelectedTab = 1;
                 await vm.Schema.Compare();
                 Assert.Contains("extra in target", vm.Schema.Summary);
@@ -285,13 +398,13 @@ public class AppFlowTests
                 Assert.NotEmpty(vm.Schema.Items);
                 Assert.All(vm.Schema.Items, x => Assert.Equal("New", x.State));
                 vm.Schema.StateFilter = vm.Schema.States[0];
-                Shot(w, $"{(pg ? "pg" : "ms")}-en-2");
+                Shot(w, $"{Tag(e)}-en-2");
                 vm.SelectedTab = 2;
                 await vm.Data.LoadTables();
-                Shot(w, $"{(pg ? "pg" : "ms")}-en-3");
+                Shot(w, $"{Tag(e)}-en-3");
                 vm.SelectedTab = 3;
                 await vm.Ef.Check();
-                Shot(w, $"{(pg ? "pg" : "ms")}-en-4");
+                Shot(w, $"{Tag(e)}-en-4");
                 Assert.Empty(d.Messages);
                 w.Close();
                 return true;

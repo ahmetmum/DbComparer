@@ -48,7 +48,7 @@ public sealed record DbInfo
         get
         {
             if (ReadOnly) yield return L.T("Veritabanı salt okunur (replika olabilir); hedef olarak kullanılamaz");
-            if (Engine == DbEngine.PostgreSql ? Major < 12 : !IsAzure && Major < 13) yield return L.T("Bu sürüm desteklenen en düşük sürümden eski (PostgreSQL 12, SQL Server 2016 SP1)");
+            if (Engine switch { DbEngine.PostgreSql => Major < 12, DbEngine.SqlServer => !IsAzure && Major < 13, _ => Major < (Product.StartsWith("MariaDB", StringComparison.Ordinal) ? 10 : 8) }) yield return L.T("Bu sürüm desteklenen en düşük sürümden eski (PostgreSQL 12, SQL Server 2016 SP1, MySQL 8.0, MariaDB 10.5)");
         }
     }
 }
@@ -81,20 +81,33 @@ public static class DbDiscovery
           CAST(SERVERPROPERTY('Edition') AS nvarchar(128))
         """;
 
+    // Yetki kontrolü doğrudan verilen haklara bakar; rol üzerinden gelen hak görünmez.
+    const string My = """
+        SELECT VERSION(), @@version_comment,
+          CAST(COALESCE((SELECT SUM(data_length + index_length) FROM information_schema.tables WHERE table_schema = DATABASE()), 0) AS UNSIGNED),
+          (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'),
+          @@collation_database, CURRENT_USER(),
+          EXISTS (SELECT 1 FROM information_schema.user_privileges WHERE privilege_type = 'CREATE') OR EXISTS (SELECT 1 FROM information_schema.schema_privileges WHERE privilege_type = 'CREATE' AND DATABASE() LIKE table_schema),
+          EXISTS (SELECT 1 FROM information_schema.user_privileges WHERE privilege_type = 'CREATE'),
+          @@global.read_only,
+          EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND LOWER(table_name) IN ('__efmigrationshistory','__ef_migrations_history'))
+        """;
+
     public static async Task<DbInfo> ReadAsync(DbConnector k, CancellationToken ct = default)
     {
         await using var c = await k.OpenAsync(ct);
-        var pg = k.Engine == DbEngine.PostgreSql;
+        var (pg, my) = (k.Engine == DbEngine.PostgreSql, k.Engine == DbEngine.MySql);
         var v = new string[11];
-        await DbConnector.QueryAsync(c, pg ? Pg : Ms, r => { for (var i = 0; i < (pg ? 10 : 11); i++) v[i] = r.Str(i); }, ct);
+        await DbConnector.QueryAsync(c, pg ? Pg : my ? My : Ms, r => { for (var i = 0; i < (pg || my ? 10 : 11); i++) v[i] = r.Str(i); }, ct);
         // "18.1 (Debian …)" → "18.1"
         var version = v[0].Split(' ')[0];
+        if (my) version = version.Split('-')[0]; // "10.11.6-MariaDB-ubu2204"
         return new()
         {
             Engine = k.Engine, Version = version, SizeBytes = long.Parse(v[2]), Tables = int.Parse(v[3]), Collation = v[4], User = v[5],
             // Fork'lar (EDB vb.) kendi adını version() içinde söyler.
-            Product = pg ? $"PostgreSQL {version}" : MsProduct(v[1], version),
-            Edition = pg ? v[1] : v[10],
+            Product = pg ? $"PostgreSQL {version}" : my ? $"{(v[0].Contains("MariaDB", StringComparison.OrdinalIgnoreCase) ? "MariaDB" : "MySQL")} {version}" : MsProduct(v[1], version),
+            Edition = pg || my ? v[1] : v[10],
             CanChangeSchema = v[6] == "1", CanCreateDatabase = v[7] == "1", ReadOnly = v[8] == "1", HasEfHistory = v[9] == "1",
         };
     }

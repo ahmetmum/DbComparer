@@ -7,13 +7,15 @@ namespace DbComparer.Core.Deploy;
 /// <param name="ExpectedRows">Dolu ise daha az satır etkilenirse işlem geri alınır (hedef bu arada değişmiştir).</param>
 public sealed record DeployStatement(string Sql, int? ExpectedRows = null);
 
-public sealed class DeployScript(DbEngine engine, List<DeployStatement> statements, List<string> warnings)
+public sealed partial class DeployScript(DbEngine engine, List<DeployStatement> statements, List<string> warnings)
 {
     public DbEngine Engine => engine;
     public List<DeployStatement> Statements => statements;
     public List<string> Warnings => warnings;
     /// <summary>Ana işlemden önce tek tek kesinleşen adımlar (PG: enum'a değer ekleme; yeni değer aynı işlemde kullanılamaz).</summary>
     public List<string> PreStatements { get; init; } = [];
+    /// <summary>MySQL her yapısal ifadeyi kendiliğinden kesinleştirir; hata olursa öncekiler kalır.</summary>
+    public bool IsAtomic => engine != DbEngine.MySql || !statements.Any(s => Ddl().IsMatch(s.Sql));
     public bool IsEmpty => statements.Count == 0 && PreStatements.Count == 0;
 
     const string MsSettings = "SET XACT_ABORT ON;\nSET QUOTED_IDENTIFIER ON;\nSET ANSI_NULLS ON;\nSET ANSI_PADDING ON;\nSET ANSI_WARNINGS ON;\nSET ARITHABORT ON;\nSET CONCAT_NULL_YIELDS_NULL ON;\nSET NUMERIC_ROUNDABORT OFF;\nSET NOCOUNT OFF;";
@@ -26,10 +28,11 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
         foreach (var x in warnings) w.Write(L.F($"-- UYARI: {x.ReplaceLineEndings(" ")}\n"));
         // psql, Windows'ta dosyayı yerel kod sayfasıyla okur; Türkçe karakterler bozulmasın.
         if (engine == DbEngine.PostgreSql) w.Write("\nSET client_encoding = 'UTF8';\n");
+        else if (engine == DbEngine.MySql) w.Write($"\n{DbConnector.MySqlSession};\n");
         else w.Write(L.T("-- sqlcmd ile çalıştırırken -x ver (verideki $(...) değişken sanılmasın) ve -b ile hata kodunu al.\n"));
         foreach (var x in PreStatements) w.Write($"\n{x};\n");
         // GO ile ayrılan batch'lerde hata sonrası kalanlar işlem dışında çalışmasın diye her adımda işlem kontrol edilir.
-        w.Write(engine == DbEngine.PostgreSql ? $"\nBEGIN;\n{PgSettings}\n" : $"\n{MsSettings}\nBEGIN TRANSACTION;\nGO\n");
+        w.Write(engine == DbEngine.MySql ? "\nSTART TRANSACTION;\n" : engine == DbEngine.PostgreSql ? $"\nBEGIN;\n{PgSettings}\n" : $"\n{MsSettings}\nBEGIN TRANSACTION;\nGO\n");
         long n = 0;
         var i = 0;
         foreach (var s in statements)
@@ -38,10 +41,11 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
             i++;
             n += s.Sql.Length;
             w.Write('\n');
+            if (engine == DbEngine.MySql && Routine().IsMatch(s.Sql)) { w.Write($"DELIMITER $$\n{s.Sql}\n$$\nDELIMITER ;\n"); continue; }
             w.Write(s.Sql);
-            w.Write(engine == DbEngine.PostgreSql ? (s.Sql.EndsWith(';') ? "\n" : ";\n") : "\nGO\nIF @@TRANCOUNT = 0 SET NOEXEC ON;\nGO\n");
+            w.Write(engine != DbEngine.SqlServer ? (s.Sql.EndsWith(';') ? "\n" : ";\n") : "\nGO\nIF @@TRANCOUNT = 0 SET NOEXEC ON;\nGO\n");
         }
-        w.Write(engine == DbEngine.PostgreSql ? "\nCOMMIT;\n" : "\nCOMMIT TRANSACTION;\nGO\nSET NOEXEC OFF;\nGO\n");
+        w.Write(engine != DbEngine.SqlServer ? "\nCOMMIT;\n" : "\nCOMMIT TRANSACTION;\nGO\nSET NOEXEC OFF;\nGO\n");
     }
 
     public string ToText(string? title = null, long maxChars = long.MaxValue)
@@ -64,7 +68,7 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
         if (connector.Engine != engine) throw new InvalidOperationException(L.T("Script ile bağlantının motoru farklı."));
         await using var c = await connector.OpenAsync(ct);
         // Trigger ve fonksiyonlar uygulamanın alışık olduğu search_path ile çalışsın; bizim SQL'imiz hep tam adlıdır.
-        await DbConnector.ExecAsync(c, null, engine == DbEngine.PostgreSql ? "RESET search_path" : MsSettings, ct);
+        if (engine != DbEngine.MySql) await DbConnector.ExecAsync(c, null, engine == DbEngine.PostgreSql ? "RESET search_path" : MsSettings, ct);
         foreach (var x in PreStatements) await DbConnector.ExecAsync(c, null, x, ct);
         await using var tx = await c.BeginTransactionAsync(ct);
         if (engine == DbEngine.PostgreSql) await DbConnector.ExecAsync(c, tx, PgSettings, ct);
@@ -75,7 +79,7 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
             try { rows = await DbConnector.ExecAsync(c, tx, s.Sql, ct); }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                throw new DeployException(L.F($"{e.Message}\n\nHata veren ifade ({i + 1}/{statements.Count}):\n{Short(s.Sql)}"), e);
+                throw new DeployException(L.F($"{e.Message}\n\nHata veren ifade ({i + 1}/{statements.Count}):\n{Short(s.Sql)}") + (IsAtomic || i == 0 ? "" : "\n\n" + L.F($"MySQL yapısal değişiklikleri geri almaz: önceki {i} ifade uygulanmış durumda. Yeniden karşılaştırıp kaldığın yerden devam et.")), e);
             }
             if (s.ExpectedRows is { } want && rows >= 0 && rows < want)
                 throw new DeployException(L.F($"{want} satır etkilenmeliydi, {rows} satır etkilendi. Hedef, karşılaştırmadan sonra değişmiş olabilir; yeniden karşılaştır.\n\n{Short(s.Sql)}"));
@@ -83,6 +87,11 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
         }
         await tx.CommitAsync(ct);
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*(?:--[^\n]*\n\s*)*(CREATE|ALTER|DROP|RENAME|TRUNCATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Ddl();
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*(?:--[^\n]*\n\s*)*CREATE\s+(?:OR\s+REPLACE\s+)?(?:DEFINER\S+\s+)?(?:AGGREGATE\s+)?(PROCEDURE|FUNCTION|TRIGGER)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex Routine();
 
     static string Short(string s) => s.Length > 1500 ? s[..1500] + " …" : s;
 }

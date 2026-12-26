@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbComparer.Core.Connections;
 using DbComparer.Core.Deploy;
+using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
 using DiffPlex.DiffBuilder;
 using LineType = DiffPlex.DiffBuilder.Model.ChangeType;
@@ -11,12 +12,7 @@ namespace DbComparer.App.ViewModels;
 
 public static class Texts
 {
-    public static string Kind(ObjectKind k) => k switch
-    {
-        ObjectKind.Role => L.T("Rol"), ObjectKind.Schema => L.T("Şema"), ObjectKind.Extension => L.T("Eklenti"), ObjectKind.Type => L.T("Tip"), ObjectKind.Sequence => "Sequence",
-        ObjectKind.Function => L.T("Fonksiyon"), ObjectKind.Table => L.T("Tablo"), ObjectKind.View => "View", ObjectKind.MaterializedView => "Materialized view",
-        ObjectKind.Procedure => L.T("Prosedür"), ObjectKind.Trigger => "Trigger", _ => L.T("Yetki"),
-    };
+    public static string Kind(ObjectKind k) => ObjectText.Kind(k);
     public static string State(DiffState s) => s switch
     {
         DiffState.OnlyInSource => L.T("Yeni"), DiffState.OnlyInTarget => L.T("Fazla"), DiffState.Different => L.T("Farklı"), _ => L.T("Aynı"),
@@ -198,6 +194,13 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
 
     [RelayCommand] void SelectVisible() { foreach (var d in Items) d.SelectAll(true); }
     [RelayCommand] void ClearVisible() { foreach (var d in Items) d.SelectAll(false); }
+
+    [RelayCommand]
+    async Task Report()
+    {
+        if (_cmp is not { } cmp || _pair is not { } p) return;
+        await main.SaveReport("sema", () => HtmlReport.Schema(main.Workspace!.Name, p[0].env.Name, [new(p[1].env.Name, p[1].env.IsProduction, cmp, null)]));
+    }
 
     [RelayCommand]
     async Task Preview()

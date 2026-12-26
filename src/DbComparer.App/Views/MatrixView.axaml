@@ -3,7 +3,11 @@
   <DockPanel>
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,18">
       <StackPanel Spacing="3"><TextBlock Classes="page" Text="{v:T 'Ortam özeti'}"/><TextBlock Classes="sub" Text="{Binding Summary}"/></StackPanel>
-      <Button Grid.Column="1" Classes="accent" Content="{v:T 'Tüm ortamları karşılaştır'}" VerticalAlignment="Center" Command="{Binding CompareCommand}"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Content="{v:T 'Zamanla…'}" ToolTip.Tip="{v:T 'Bu karşılaştırmayı düzenli olarak kendiliğinden çalıştır'}" Command="{Binding ScheduleCommand}" IsVisible="{Binding CanSchedule}"/>
+        <Button Content="{v:T 'Rapor…'}" ToolTip.Tip="{v:T 'Farkları HTML dosyası olarak kaydet'}" Command="{Binding ReportCommand}" IsVisible="{Binding HasResult}"/>
+        <Button Classes="accent" Content="{v:T 'Tüm ortamları karşılaştır'}" Command="{Binding CompareCommand}"/>
+      </StackPanel>
     </Grid>
     <!-- Akış: dev → test → qa → prod. Eksi kenar boşluğu, ilk ortamın kullanılmayan ok payını siler. -->
     <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Stages}" Margin="-34,0,0,18">
@@ -11,8 +15,8 @@
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:StageVm">
           <Grid ColumnDefinitions="34,*">
-            <Path Classes="icon" Height="12" Width="22" StrokeThickness="2" Data="{StaticResource IconArrow}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsFirst}"/>
-            <Button Grid.Column="1" Classes="tile" Classes.dev="{Binding Env.IsDev}" Classes.test="{Binding Env.IsTest}" Classes.qa="{Binding Env.IsQa}" Classes.prod="{Binding Env.IsProd}"
+            <Path Classes="icon" Height="12" Width="22" StrokeThickness="2" Data="{StaticResource IconArrow}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding ShowArrow}"/>
+            <Button Grid.Column="1" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Classes="tile" Classes.dev="{Binding Env.IsDev}" Classes.test="{Binding Env.IsTest}" Classes.qa="{Binding Env.IsQa}" Classes.prod="{Binding Env.IsProd}"
                     IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}" ToolTip.Tip="{v:T 'Bu ortamı hedef seç ve şema farklarını aç'}"
                     Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenCommand}" CommandParameter="{Binding Env}">
               <StackPanel Spacing="10">

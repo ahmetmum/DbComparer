@@ -15,6 +15,7 @@ public static class DataScriptBuilder
     {
         var d = SqlDialect.For(target.Engine);
         var pg = target.Engine == DbEngine.PostgreSql;
+        var my = target.Engine == DbEngine.MySql;
         var list = tables.Select(t => new Work(t, [.. t.Rows.Where(r => r.Selected)], reverse)).Where(w => w.Rows.Count > 0).ToList();
         var warnings = new List<string>();
         var sql = new List<DeployStatement>();
@@ -33,7 +34,8 @@ public static class DataScriptBuilder
         // Üst tablo önce
         var order = SchemaScriptBuilder.Topo(byKey.Keys, k => fks.Where(f => f.t.Key == k).Select(f => Ref(f.k))).Select(k => byKey[k]).ToList();
 
-        if (deferForeignKeys)
+        if (deferForeignKeys && my) sql.Add(new("SET foreign_key_checks=0"));
+        else if (deferForeignKeys)
             foreach (var (t, k) in fks.Where(f => !f.k.Deferrable))
                 sql.Add(new(pg ? $"ALTER TABLE {d.Name(t)} ALTER CONSTRAINT {d.Quote(k.Name)} DEFERRABLE INITIALLY DEFERRED"
                     : $"ALTER TABLE {d.Name(t)} NOCHECK CONSTRAINT {d.Quote(k.Name)}"));
@@ -59,7 +61,14 @@ public static class DataScriptBuilder
         {
             foreach (var w in order.Where(w => w.Inserts.Any())) SyncSequences(w, d, target, sql);
         }
-        if (deferForeignKeys)
+        if (deferForeignKeys && my)
+        {
+            sql.Add(new("SET foreign_key_checks=1"));
+            // MySQL denetimi açarken var olan satırlara bakmaz. Yetim satır varsa alt sorgu birden çok satır döndürür ve işlem hata verip geri alınır.
+            foreach (var (t, k) in fks)
+                sql.Add(new($"SELECT (SELECT 1 UNION ALL SELECT 1 FROM {d.Name(t)} c WHERE {string.Join(" AND ", k.Columns.Select(x => $"c.{d.Quote(x)} IS NOT NULL"))} AND NOT EXISTS (SELECT 1 FROM {d.Name(k.RefSchema!, k.RefTable!)} p WHERE {string.Join(" AND ", k.Columns.Zip(k.RefColumns, (x, y) => $"p.{d.Quote(y)} = c.{d.Quote(x)}"))})) AS {d.Quote("FK " + k.Name)}"));
+        }
+        else if (deferForeignKeys)
             foreach (var (t, k) in fks.Where(f => !f.k.Deferrable))
                 sql.Add(new(pg ? $"ALTER TABLE {d.Name(t)} ALTER CONSTRAINT {d.Quote(k.Name)} NOT DEFERRABLE"
                     // Önceden güvenilmeyen (eski, hatalı veri içeren) FK'yı baştan doğrulamaya kalkma.
@@ -88,9 +97,10 @@ public static class DataScriptBuilder
         // SQL Server'da silmek yerine index'i devre dışı bırakırız: sistemin verdiği kısıt adı değişmez.
         // (Clustered index devre dışı kalırsa tablo okunamaz, o yüzden hariç.)
         (string, string) Ms(string name) => ($"ALTER INDEX {d.Quote(name)} ON {d.Name(t)} DISABLE", $"ALTER INDEX {d.Quote(name)} ON {d.Name(t)} REBUILD");
+        var my = d == SqlDialect.MySql;
         var candidates = t.Constraints.Where(k => k is { Kind: ConstraintKind.Unique, Deferrable: false } && (pg || k.Definition.Contains("NONCLUSTERED")))
             .Select(k => (k.Name, k.Columns, sql: pg ? ($"ALTER TABLE {d.Name(t)} DROP CONSTRAINT {d.Quote(k.Name)}", $"ALTER TABLE {d.Name(t)} ADD {d.ConstraintSql(k)}") : Ms(k.Name)))
-            .Concat(t.Indexes.Where(i => i.IsUnique && i.KeyColumns.Count > 0 && (pg || i.Definition.Contains("NONCLUSTERED")))
+            .Concat(t.Indexes.Where(i => i.IsUnique && i.KeyColumns.Count > 0 && (pg || my || i.Definition.Contains("NONCLUSTERED")))
                 .Select(i => (i.Name, Columns: i.KeyColumns, sql: pg ? ($"DROP INDEX {d.Name(t.Schema, i.Name)}", i.Definition) : Ms(i.Name))));
         foreach (var c in candidates)
         {
@@ -101,6 +111,12 @@ public static class DataScriptBuilder
             var changed = w.Updates.Where(u => Tuple(u.from) != Tuple(u.to)).ToList();
             var old = changed.Select(u => Tuple(u.from)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (old.Count == 0 || !changed.Select(u => Tuple(u.to)).Concat(w.Inserts.Select(Tuple)).Any(old.Contains)) continue;
+            if (my)
+            {
+                // Index kaldırmak MySQL'de işlemi kesinleştirir; geri alınabilirlik daha önemli.
+                warnings.Add(L.F($"{s.Key}: '{c.Name}' benzersiz değerleri satırlar arasında yer değiştiriyor; aktarım hata verip geri alınabilir."));
+                continue;
+            }
             if (target.Tables.Any(o => o.Constraints.Any(k => k.Kind == ConstraintKind.ForeignKey && k.RefSchema == t.Schema && k.RefTable == t.Name && k.RefColumns.ToHashSet().SetEquals(c.Columns))))
             {
                 warnings.Add(L.F($"{s.Key}: '{c.Name}' benzersiz değerleri satırlar arasında yer değiştiriyor ve bir FK buna dayanıyor; aktarım hata verebilir."));
@@ -115,6 +131,13 @@ public static class DataScriptBuilder
     {
         if (v == null) return "NULL";
         if (pg) return $"{d.Literal(v)}::{c.Type}";
+        if (d == SqlDialect.MySql)
+            return DataComparer.MyBase(c.Type) switch
+            {
+                "tinyint" or "smallint" or "mediumint" or "int" or "bigint" or "bit" => v,
+                "binary" or "varbinary" or "tinyblob" or "blob" or "mediumblob" or "longblob" => v == "" ? "''" : $"0x{v}",
+                _ => d.Literal(v),
+            };
         var b = c.Type.Split('(')[0];
         return b switch
         {
@@ -168,7 +191,7 @@ public static class DataScriptBuilder
                 {
                     var c = s.Columns[i];
                     if (from[i] == to[i] || s.KeyColumns.Contains(c.Name)) continue;
-                    if (c.Identity != null) { skippedIdentity = true; continue; }
+                    if (c.Identity != null && d != SqlDialect.MySql) { skippedIdentity = true; continue; }
                     set.Add($"{d.Quote(c.Name)} = {Value(to[i], c, pg, d)}");
                 }
                 if (set.Count > 0) yield return $"UPDATE {d.Name(s.Target)} SET {string.Join(", ", set)} WHERE {Where(s, from, pg, d)}";
@@ -182,7 +205,7 @@ public static class DataScriptBuilder
     {
         if (!w.Inserts.Any()) return;
         var s = w.Diff.Spec;
-        var identity = s.Columns.Any(c => c.Identity != null);
+        var identity = d != SqlDialect.MySql && s.Columns.Any(c => c.Identity != null);
         var head = $"INSERT INTO {d.Name(s.Target)} ({string.Join(", ", s.Columns.Select(c => d.Quote(c.Name)))}){(pg && identity ? " OVERRIDING SYSTEM VALUE" : "")} VALUES\n";
         if (!pg && identity) sql.Add(new($"SET IDENTITY_INSERT {d.Name(s.Target)} ON"));
         var sb = new StringBuilder();

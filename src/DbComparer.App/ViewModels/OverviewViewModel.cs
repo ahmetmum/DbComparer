@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbComparer.Core.Connections;
 using DbComparer.Core.Ef;
+using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
 
 namespace DbComparer.App.ViewModels;
@@ -26,6 +27,8 @@ public sealed record StageVm(EnvironmentVm Env, bool IsFirst, bool IsReference, 
     public bool IsSame => Result?.IsSame == true;
     public bool IsPlain => Result == null;
     public bool IsError => Result?.IsError == true;
+    /// <summary>Anlık görüntü yayın akışının parçası değildir.</summary>
+    public bool ShowArrow => !IsFirst && !Env.IsSnapshot;
     public bool CanOpen => !IsReference && !IsSame;
 }
 
@@ -39,6 +42,9 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
     [ObservableProperty] string _summary = Intro;
     [ObservableProperty] List<StageVm> _stages = [];
     EnvironmentVm? _reference;
+    List<ReportTarget> _report = [];
+    [ObservableProperty] bool _hasResult;
+    public bool CanSchedule => OperatingSystem.IsWindows();
 
     /// <summary>Farklı ana sürümler, dev'de çalışan SQL'in prod'da çalışmamasına yol açabilir.</summary>
     public string VersionNote
@@ -55,6 +61,7 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
     public void Clear()
     {
         (Cards, Rows, Columns, Summary, _reference) = ([], [], [], Intro, null);
+        (_report, HasResult) = ([], false);
         Refresh();
     }
 
@@ -80,12 +87,12 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
         if (!await main.Run(L.T("Tüm ortamlar okunuyor…"), async ct =>
             {
                 var s = await SchemaReader.ReadAsync(sk, ct);
-                if (source.Info == null) infos[source] = await DbDiscovery.ReadAsync(sk, ct);
+                if (source is { Info: null, IsSnapshot: false }) infos[source] = await DbDiscovery.ReadAsync(sk, ct);
                 r = await Task.WhenAll(conns.Select(async c =>
                 {
                     try
                     {
-                        if (c.env.Info == null) infos[c.env] = await DbDiscovery.ReadAsync(c.k, ct);
+                        if (c.env is { Info: null, IsSnapshot: false }) infos[c.env] = await DbDiscovery.ReadAsync(c.k, ct);
                         return (c.env, (SchemaComparison?)SchemaComparer.Compare(s, await SchemaReader.ReadAsync(c.k, ct), options), (string?)null);
                     }
                     catch (Exception e) when (!ct.IsCancellationRequested) { return (c.env, null, e.Message); }
@@ -94,6 +101,7 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
         Cards = [.. r.Select(x => new EnvironmentCard(x.env, x.error ?? (x.cmp!.Diffs.Count == 0 ? L.T("Kaynakla aynı") : L.F($"{x.cmp.Diffs.Count} nesne farklı")), x.cmp?.Diffs.Count == 0, x.error != null))];
         foreach (var (e, i) in infos) (e.Info, e.DiscoveryError) = (i, null);
         _reference = source;
+        (_report, HasResult) = ([.. r.Select(x => new ReportTarget(x.env.Name, x.env.IsProduction, x.cmp, x.error))], true);
         Refresh();
         var maps = r.Select(x => x.cmp?.Diffs.ToDictionary(d => d.Key)).ToList();
         Columns = [.. r.Select(x => x.env.Name)];
@@ -108,6 +116,23 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
                 })]) { Key = k })];
         Summary = Rows.Count == 0 ? L.F($"Okunabilen tüm ortamlar {source.Name} ile aynı.") : L.F($"Referans: {source.Name} · en az bir ortamda farklı {Rows.Count} nesne");
         main.Status = L.T("Ortam özeti hazır");
+    }
+
+    [RelayCommand]
+    Task Report() => _reference is { } r ? main.SaveReport("ozet", () => HtmlReport.Schema(main.Workspace!.Name, r.Name, _report)) : Task.CompletedTask;
+
+    /// <summary>Kaynak ortamı referans alan kontrolü Windows Görev Zamanlayıcı'ya ekler ya da kaldırır.</summary>
+    [RelayCommand]
+    public async Task Schedule()
+    {
+        if (main.Workspace is not { } w || main.Source is not { } source || main.Environments.Count < 2) { await main.Dialogs.Message(L.T("Ortam seç"), L.T("Kaynak ortamı seç; workspace'te en az iki ortam olmalı.")); return; }
+        var exists = false;
+        if (!await main.Run(L.T("Zamanlanmış kontrol okunuyor…"), async _ => exists = await CheckTask.ExistsAsync(w.Id))) return;
+        var missing = main.Environments.Where(e => !e.IsSnapshot && !e.Config.UseWindowsAuth && !main.Passwords.IsPersisted(e.Config.Id)).Select(e => e.Name).ToList();
+        main.Status = L.T("Hazır");
+        if (await main.Dialogs.Schedule(source.Name, exists, missing) is not { } a) return;
+        if (!await main.Run(L.T("Zamanlanmış kontrol kaydediliyor…"), _ => a.Schedule is { } s ? CheckTask.CreateAsync(w.Id, s, main.WorkspacePath!, source.Config.Id) : CheckTask.DeleteAsync(w.Id))) return;
+        main.Status = a.Schedule == null ? L.T("Zamanlanmış kontrol kaldırıldı") : L.F($"Zamanlandı. Raporlar: {ScheduledCheck.Folder}");
     }
 
     [RelayCommand]
@@ -167,7 +192,7 @@ public sealed partial class EfViewModel(MainViewModel main) : ObservableObject
     }
 
     /// <summary>Prod sunucusunda geçici veritabanı açılmaz.</summary>
-    public List<EnvironmentVm> ShadowServers => [.. main.Environments.Where(e => !e.IsProduction)];
+    public List<EnvironmentVm> ShadowServers => [.. main.Environments.Where(e => e is { IsProduction: false, IsSnapshot: false })];
     public EnvironmentVm? ShadowServer
     {
         get => ShadowServers.FirstOrDefault(e => e.Config.Id == main.Workspace?.EfShadowEnvironment) ?? ShadowServers.FirstOrDefault();
@@ -251,7 +276,7 @@ public sealed partial class EfViewModel(MainViewModel main) : ObservableObject
                 L.F($"EF projesi derlenip çalıştırılacak:\n{folder}\n\n'{server.Name}' sunucusunda ({server.Config.Host}) geçici bir veritabanı açılıp iş bitince silinecek. Ortam veritabanları yalnızca okunur."), L.T("Başlat"))) return;
         if (await main.Connect(server) is not { } sk) return;
         var conns = new List<(string name, DbConnector k)>();
-        foreach (var e in main.Environments)
+        foreach (var e in main.Environments.Where(e => !e.IsSnapshot))
             if (await main.Connect(e) is { } k) conns.Add((e.Name, k));
         var project = new EfProject(folder, StartupPath, main.Workspace?.EfContext);
         var options = new CompareOptions { IgnoreWhitespace = main.Schema.IgnoreWhitespace, IgnoreCollation = main.Schema.IgnoreCollation };
@@ -270,7 +295,7 @@ public sealed partial class EfViewModel(MainViewModel main) : ObservableObject
     public async Task Check()
     {
         var conns = new List<(EnvironmentVm env, DbConnector k)>();
-        foreach (var e in main.Environments)
+        foreach (var e in main.Environments.Where(e => !e.IsSnapshot))
             if (await main.Connect(e) is { } k) conns.Add((e, k));
         if (conns.Count == 0) return;
         var folder = ProjectPath;

@@ -30,7 +30,7 @@ public static partial class EfMigrations
         await using var c = await k.OpenAsync(ct);
         var found = new List<(string schema, string table)>();
         await DbConnector.QueryAsync(c,
-            "SELECT table_schema, table_name FROM information_schema.tables WHERE lower(table_name) IN ('__efmigrationshistory','__ef_migrations_history') ORDER BY 1",
+            "SELECT table_schema, table_name FROM information_schema.tables WHERE lower(table_name) IN ('__efmigrationshistory','__ef_migrations_history')" + (k.Engine == DbEngine.MySql ? " AND table_schema = DATABASE()" : "") + " ORDER BY 1",
             r => found.Add((r.Str(0), r.Str(1))), ct);
         if (found.Count == 0) return null;
         var applied = new Dictionary<string, string>();
