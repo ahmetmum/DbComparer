@@ -1,3 +1,8 @@
+## 0.3.1
+- Zorunlu alan boşken neyin eksik olduğu kutunun altında yazar; "Devam" artık sessiz kalmaz
+- Uygulama ikonunun yeni zemini
+- Windows 10'da koyu temada küçük pencerelerin başlık çubuğu da koyu
+
 ## 0.3.0
 - **Oracle** desteği (12.2 ve üstü): şema, veri, paketler, yeniden adlandırma, maskeleme, anlık görüntü. İstemci kurmak gerekmez.
 - **Her veritabanının kendi simgesi:** PostgreSQL, SQL Server, MySQL, MariaDB ve Oracle; üst çubukta, ortam listesinde ve akış kartlarında

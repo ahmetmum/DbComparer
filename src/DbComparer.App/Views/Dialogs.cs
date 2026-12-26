@@ -16,11 +16,11 @@ namespace DbComparer.App.Views;
 /// <summary>Küçük formlar kodla kurulur; hepsi ana pencereye bağlı modal pencerelerdir.</summary>
 public sealed class WindowDialogs(Window owner) : IDialogs
 {
-    static Window Make(string title, Control content, double width = 460) => new()
+    static Window Make(string title, Control content, double width = 460) => TitleBar.FollowTheme(new()
     {
         Title = title, Width = width, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner,
         Content = new Border { Padding = new Thickness(24, 20), Child = content },
-    };
+    });
 
     static TextBlock Label(string s) => new() { Text = s, FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 4) };
     static TextBlock Required(string s) { var l = Label(s + " *"); ToolTip.SetTip(l, L.T("Zorunlu")); return l; }
@@ -235,11 +235,11 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         var bottom = Buttons(info, save, no, yes);
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(bottom, Dock.Bottom);
-        var w = new Window
+        var w = TitleBar.FollowTheme(new Window
         {
             Title = title, Width = 1000, Height = 700, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = new DockPanel { Margin = new Thickness(24, 20), Children = { top, bottom, sql } },
-        };
+        });
         save.Click += async (_, _) =>
         {
             if (await PickSave(L.T("Script'i kaydet"), $"{DateTime.Now:yyyyMMdd-HHmm}_{target}", ".sql") is not { } path) return;
