@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kurulum · DbComparer</title><style>
+:root{color-scheme:light dark;--bg:#fff;--side:#f4f6f8;--fg:#1c2430;--mut:#5d6776;--ln:#dfe3e9;--ac:#1d4ed8;--code:#f1f3f6}
+@media(prefers-color-scheme:dark){:root{--bg:#171a20;--side:#111419;--fg:#e6e9ee;--mut:#9aa3b0;--ln:#2c323c;--ac:#8fb0ff;--code:#222730}}
+*{box-sizing:border-box}html{scroll-padding-top:20px}body{margin:0;display:grid;grid-template-columns:250px minmax(0,1fr);background:var(--bg);color:var(--fg);font:16px/1.65 Inter,"Segoe UI",system-ui,sans-serif}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 20px;background:var(--side);font-size:14px}nav b{display:block;font-size:17px;margin-bottom:14px}
+nav a{display:block;padding:4px 0;color:var(--mut);text-decoration:none}nav a:hover,nav a.on{color:var(--fg)}nav a.on{font-weight:600}nav .toc{margin:6px 0 14px 12px}
+main{max-width:860px;padding:44px 48px 80px}h1{font-size:32px;line-height:1.2;margin:0 0 20px}h2{font-size:22px;margin:44px 0 10px}h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--ac)}img{max-width:100%;border:1px solid var(--ln);border-radius:10px}code{background:var(--code);border-radius:5px;padding:2px 5px;font:.88em "Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+pre{background:var(--code);border-radius:10px;padding:14px 16px;overflow-x:auto}pre code{padding:0;background:none;overflow-wrap:normal}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--ln)}th{color:var(--mut);font-size:13px}
+blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:10px}.fig{background:#fff;color:#1c2430;border:1px solid var(--ln);border-radius:10px;padding:16px;overflow-x:auto;text-align:center}.fig svg{max-width:100%;height:auto}
+@media(max-width:820px){body{display:block}nav{position:static;height:auto}main{padding:28px 20px}}@media print{nav{display:none}body{display:block}}
+</style></head><body><nav><b>DbComparer</b><a href="KULLANIM.html">Kullanım</a><a class="on" href="KURULUM.html">Kurulum</a><div class="toc"><a href="#windows">Windows</a><a href="#macos-ve-linux">macOS ve Linux</a><a href="#ag-ve-internet">Ağ ve internet</a><a href="#desteklenen-veritabanlar">Desteklenen veritabanları</a><a href="#veritaban-yetkileri">Veritabanı yetkileri</a><a href="#ef-core-ozellikleri-icin">EF Core özellikleri için</a><a href="#dosyalarn-yeri">Dosyaların yeri</a></div><a href="MIMARI.html">Mimari</a></nav><main>
+<h1 id="kurulum">Kurulum</h1>
+<h2 id="windows">Windows</h2>
+<ol>
+<li><a href="https://github.com/ahmetmum/DbComparer/releases/latest">Releases</a> sayfasından <code>DbComparer-…-setup.exe</code> dosyasını indir ve çalıştır.</li>
+<li>SmartScreen uyarısı çıkarsa <strong>Ek bilgi → Yine de çalıştır</strong>'ı seç; dosya henüz kod imzalı değil.</li>
+</ol>
+<p>Yönetici izni ve .NET gerekmez. Dil, Windows dilinden alınır; uygulamadaki workspace menüsünden Türkçe / English arasında geçilir. Uygulama <code>%LOCALAPPDATA%\Programs\DbComparer</code> altına kurulur, <code>.dbcmp</code> dosyalarını açar. Yeni sürümü eskisinin üzerine kurabilirsin. Kurulumsuz (portable) kullanım için <code>DbComparer-…-win-x64.zip</code> dosyasını indir, bir klasöre aç ve <code>DbComparer.exe</code>'yi çalıştır; ayarlar yine aşağıdaki klasörde tutulur.</p>
+<p>Toplu kurulum:</p>
+<pre><code class="language-powershell">.\DbComparer-0.2.0-setup.exe /VERYSILENT /CURRENTUSER
+</code></pre>
+<h2 id="macos-ve-linux">macOS ve Linux</h2>
+<p>Hazır paket yok; bu sistemlerde henüz denenmedi. .NET 11 SDK ile kaynak koddan çalıştırılabilir:</p>
+<pre><code class="language-bash">git clone https://github.com/ahmetmum/DbComparer.git
+cd DbComparer
+dotnet run --project src/DbComparer.App
+</code></pre>
+<p>Windows dışında parola kalıcı saklanmaz, her oturumda sorulur.</p>
+<h2 id="ag-ve-internet">Ağ ve internet</h2>
+<p>Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Gereken tek şey, bilgisayardan veritabanı sunucularına ağ erişimidir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306). Şirket ağındaki sunucular için VPN gerekebilir. İnternet yalnızca şunlarda gerekir:</p>
+<ul>
+<li>Kurulum dosyasını indirirken</li>
+<li>Veritabanı buluttaysa (Azure SQL, RDS vb.)</li>
+<li>EF projesinin NuGet paketleri bilgisayarda yoksa, ilk derlemede</li>
+</ul>
+<h2 id="desteklenen-veritabanlar">Desteklenen veritabanları</h2>
+<table>
+<thead>
+<tr>
+<th>Motor</th>
+<th>Hedeflenen sürüm</th>
+<th>Otomatik testlerin koştuğu</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>12+</td>
+<td>18</td>
+</tr>
+<tr>
+<td>SQL Server / Azure SQL</td>
+<td>2016 SP1+</td>
+<td>LocalDB</td>
+</tr>
+<tr>
+<td>MySQL</td>
+<td>8.0+</td>
+<td>8.0, 8.4</td>
+</tr>
+<tr>
+<td>MariaDB</td>
+<td>10.5+</td>
+<td>10.11, 11.4</td>
+</tr>
+</tbody>
+</table>
+<p>MySQL / MariaDB'de EF migration uygulama ve elle değişiklik denetimi gerçek bir EF projesiyle henüz denenmedi.</p>
+<h2 id="veritaban-yetkileri">Veritabanı yetkileri</h2>
+<table>
+<thead>
+<tr>
+<th>İş</th>
+<th>PostgreSQL</th>
+<th>SQL Server</th>
+<th>MySQL / MariaDB</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Şema karşılaştırma</td>
+<td>Bağlanma</td>
+<td><code>VIEW DEFINITION</code></td>
+<td><code>SELECT</code>, <code>SHOW VIEW</code>, <code>TRIGGER</code>; prosedür metinleri için <code>SHOW_ROUTINE</code></td>
+</tr>
+<tr>
+<td>Veri karşılaştırma</td>
+<td>Tablolarda <code>SELECT</code></td>
+<td>Tablolarda <code>SELECT</code></td>
+<td>Tablolarda <code>SELECT</code></td>
+</tr>
+<tr>
+<td>Şema aktarma</td>
+<td>Nesnelerin sahibi olmak</td>
+<td><code>db_ddladmin</code> ya da <code>db_owner</code></td>
+<td>Veritabanında <code>ALL PRIVILEGES</code></td>
+</tr>
+<tr>
+<td>Veri aktarma</td>
+<td><code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>; FK denetimini ertelemek için tablo sahipliği</td>
+<td><code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>; FK denetimini ertelemek için <code>ALTER</code></td>
+<td><code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code></td>
+</tr>
+<tr>
+<td>Elle değişiklik denetimi</td>
+<td>Seçilen prod dışı sunucuda <code>CREATEDB</code></td>
+<td>Seçilen prod dışı sunucuda <code>CREATE DATABASE</code></td>
+<td>Seçilen prod dışı sunucuda <code>CREATE</code>, <code>DROP</code></td>
+</tr>
+</tbody>
+</table>
+<p>Prod için yalnızca okuyabilen bir hesap tanımlaman önerilir; aktarımı <code>.sql</code> dosyası olarak alıp yetkili kişi çalıştırabilir.</p>
+<h2 id="ef-core-ozellikleri-icin">EF Core özellikleri için</h2>
+<p>&quot;Migration durumu&quot; ek araç istemez. Bekleyenleri uygulama ve elle değişiklik denetimi .NET SDK ve <code>dotnet-ef</code> ister:</p>
+<pre><code class="language-powershell">dotnet tool install --global dotnet-ef
+</code></pre>
+<h2 id="dosyalarn-yeri">Dosyaların yeri</h2>
+<table>
+<thead>
+<tr>
+<th>Ne</th>
+<th>Nerede</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Workspace</td>
+<td>Senin seçtiğin klasördeki <code>.dbcmp</code> dosyası</td>
+</tr>
+<tr>
+<td>Saklanan parolalar</td>
+<td><code>%APPDATA%\DbComparer\secrets.json</code> (DPAPI ile şifreli)</td>
+</tr>
+<tr>
+<td>Geri alma dosyaları</td>
+<td><code>%APPDATA%\DbComparer\backups</code></td>
+</tr>
+<tr>
+<td>Zamanlanmış kontrol raporları</td>
+<td><code>%APPDATA%\DbComparer\reports</code></td>
+</tr>
+<tr>
+<td>Maskeleme anahtarı</td>
+<td><code>%APPDATA%\DbComparer\mask.key</code></td>
+</tr>
+<tr>
+<td>Bu kılavuzun HTML hali</td>
+<td>Kurulum klasöründe <code>docs</code></td>
+</tr>
+</tbody>
+</table>
+<p>Kaldırınca <code>%APPDATA%\DbComparer</code> yerinde kalır; geri alma dosyalarına ihtiyacın yoksa elle sil. Bu klasörü <code>DBCOMPARER_HOME</code> ortam değişkeniyle taşıyabilirsin.</p>
+</main></body></html>

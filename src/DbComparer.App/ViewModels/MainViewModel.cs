@@ -278,7 +278,7 @@ public sealed partial class MainViewModel : ObservableObject
         await Dialogs.OpenFile(path);
     }
 
-    static string GuideFile => Path.Combine(AppContext.BaseDirectory, "docs", "KULLANIM.html");
+    static string GuideFile => Path.Combine(AppContext.BaseDirectory, "docs", "html", "KULLANIM.html");
     public static bool HasGuide => File.Exists(GuideFile);
     [RelayCommand] Task OpenGuide() => Dialogs.OpenFile(GuideFile);
 

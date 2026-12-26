@@ -4,11 +4,11 @@
 1. [Releases](https://github.com/ahmetmum/DbComparer/releases/latest) sayfasından `DbComparer-…-setup.exe` dosyasını indir ve çalıştır.
 2. SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır**'ı seç; dosya henüz kod imzalı değil.
 
-Yönetici izni ve .NET gerekmez. Dil, Windows dilinden alınır; uygulamadaki workspace menüsünden Türkçe / English arasında geçilir. Uygulama `%LOCALAPPDATA%\Programs\DbComparer` altına kurulur, `.dbcmp` dosyalarını açar. Yeni sürümü eskisinin üzerine kurabilirsin. Kurulumsuz kullanım için zip dosyasını indir.
+Yönetici izni ve .NET gerekmez. Dil, Windows dilinden alınır; uygulamadaki workspace menüsünden Türkçe / English arasında geçilir. Uygulama `%LOCALAPPDATA%\Programs\DbComparer` altına kurulur, `.dbcmp` dosyalarını açar. Yeni sürümü eskisinin üzerine kurabilirsin. Kurulumsuz (portable) kullanım için `DbComparer-…-win-x64.zip` dosyasını indir, bir klasöre aç ve `DbComparer.exe`'yi çalıştır; ayarlar yine aşağıdaki klasörde tutulur.
 
 Toplu kurulum:
 ```powershell
-.\DbComparer-0.1.1-setup.exe /VERYSILENT /CURRENTUSER
+.\DbComparer-0.2.0-setup.exe /VERYSILENT /CURRENTUSER
 ```
 
 ## macOS ve Linux
@@ -21,7 +21,7 @@ dotnet run --project src/DbComparer.App
 Windows dışında parola kalıcı saklanmaz, her oturumda sorulur.
 
 ## Ağ ve internet
-Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Gereken tek şey, bilgisayardan veritabanı sunucularına ağ erişimidir (varsayılan PostgreSQL 5432, SQL Server 1433). Şirket ağındaki sunucular için VPN gerekebilir. İnternet yalnızca şunlarda gerekir:
+Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Gereken tek şey, bilgisayardan veritabanı sunucularına ağ erişimidir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306). Şirket ağındaki sunucular için VPN gerekebilir. İnternet yalnızca şunlarda gerekir:
 - Kurulum dosyasını indirirken
 - Veritabanı buluttaysa (Azure SQL, RDS vb.)
 - EF projesinin NuGet paketleri bilgisayarda yoksa, ilk derlemede
@@ -31,15 +31,19 @@ Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Gereken tek 
 |---|---|---|
 | PostgreSQL | 12+ | 18 |
 | SQL Server / Azure SQL | 2016 SP1+ | LocalDB |
+| MySQL | 8.0+ | 8.0, 8.4 |
+| MariaDB | 10.5+ | 10.11, 11.4 |
+
+MySQL / MariaDB'de EF migration uygulama ve elle değişiklik denetimi gerçek bir EF projesiyle henüz denenmedi.
 
 ## Veritabanı yetkileri
-| İş | PostgreSQL | SQL Server |
-|---|---|---|
-| Şema karşılaştırma | Bağlanma | `VIEW DEFINITION` |
-| Veri karşılaştırma | Tablolarda `SELECT` | Tablolarda `SELECT` |
-| Şema aktarma | Nesnelerin sahibi olmak | `db_ddladmin` ya da `db_owner` |
-| Veri aktarma | `INSERT`, `UPDATE`, `DELETE`; FK denetimini ertelemek için tablo sahipliği | `INSERT`, `UPDATE`, `DELETE`; FK denetimini ertelemek için `ALTER` |
-| Elle değişiklik denetimi | Seçilen prod dışı sunucuda `CREATEDB` | Seçilen prod dışı sunucuda `CREATE DATABASE` |
+| İş | PostgreSQL | SQL Server | MySQL / MariaDB |
+|---|---|---|---|
+| Şema karşılaştırma | Bağlanma | `VIEW DEFINITION` | `SELECT`, `SHOW VIEW`, `TRIGGER`; prosedür metinleri için `SHOW_ROUTINE` |
+| Veri karşılaştırma | Tablolarda `SELECT` | Tablolarda `SELECT` | Tablolarda `SELECT` |
+| Şema aktarma | Nesnelerin sahibi olmak | `db_ddladmin` ya da `db_owner` | Veritabanında `ALL PRIVILEGES` |
+| Veri aktarma | `INSERT`, `UPDATE`, `DELETE`; FK denetimini ertelemek için tablo sahipliği | `INSERT`, `UPDATE`, `DELETE`; FK denetimini ertelemek için `ALTER` | `INSERT`, `UPDATE`, `DELETE` |
+| Elle değişiklik denetimi | Seçilen prod dışı sunucuda `CREATEDB` | Seçilen prod dışı sunucuda `CREATE DATABASE` | Seçilen prod dışı sunucuda `CREATE`, `DROP` |
 
 Prod için yalnızca okuyabilen bir hesap tanımlaman önerilir; aktarımı `.sql` dosyası olarak alıp yetkili kişi çalıştırabilir.
 
@@ -55,5 +59,8 @@ dotnet tool install --global dotnet-ef
 | Workspace | Senin seçtiğin klasördeki `.dbcmp` dosyası |
 | Saklanan parolalar | `%APPDATA%\DbComparer\secrets.json` (DPAPI ile şifreli) |
 | Geri alma dosyaları | `%APPDATA%\DbComparer\backups` |
+| Zamanlanmış kontrol raporları | `%APPDATA%\DbComparer\reports` |
+| Maskeleme anahtarı | `%APPDATA%\DbComparer\mask.key` |
+| Bu kılavuzun HTML hali | Kurulum klasöründe `docs` |
 
 Kaldırınca `%APPDATA%\DbComparer` yerinde kalır; geri alma dosyalarına ihtiyacın yoksa elle sil. Bu klasörü `DBCOMPARER_HOME` ortam değişkeniyle taşıyabilirsin.

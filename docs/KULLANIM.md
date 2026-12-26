@@ -11,6 +11,11 @@ Ortamlar adlarına göre **dev → test → qa → prod** sırasına dizilir ve 
 
 `.dbcmp` dosyasını ekiple paylaşabilirsin; parola içermez, herkes kendi parolasını girer.
 
+### Şema anlık görüntüsü
+Bir ortamın **⋯ → Şema anlık görüntüsü al…** menüsü, o anki şemayı `.dbsnap` dosyasına yazar ve salt okunur bir ortam olarak ekler. Yayından önceki hali saklamak ya da bağlanamadığın bir sunucuyla karşılaştırmak için kullan. Başkasının gönderdiği dosyayı **Ekle → Anlık görüntü dosyası…** ile aç.
+
+Dosyada veri ve parola yoktur, ama tablo ve kod tanımları vardır. Anlık görüntüye yazılmaz; hedef seçersen SQL'i yalnızca dosyaya kaydedebilirsin.
+
 ## 2. Yön
 Üstteki **Kaynak ⇄ Hedef** seçimi her ekranda geçerlidir. Değişiklikler yalnızca hedefe yazılır. Ortadaki düğme yönü ters çevirir.
 
@@ -23,10 +28,25 @@ Ortamlar adlarına göre **dev → test → qa → prod** sırasına dizilir ve 
 - **yalnızca burada:** bu ortamda var, kaynakta yok
 - **n fark:** iki tarafta da var, tanımı farklı
 
+### HTML rapor
+**Rapor…** düğmesi farkları tek bir HTML dosyasına yazar; internetsiz açılır, e-postayla gönderilebilir. Ortam özeti ve şema raporunda tanımların tamamı, veri raporunda yalnızca satır sayıları bulunur.
+
+### Zamanlanmış kontrol
+**Zamanla…** ile bu karşılaştırmayı her gün ya da birkaç saatte bir kendiliğinden çalıştırırsın. Seçili kaynak referans alınır, hiçbir ortama yazılmaz.
+- Rapor `%APPDATA%\DbComparer\reports` klasörüne yazılır, son 30'u saklanır.
+- Sonuç bir öncekinden farklıysa küçük bir pencere açılır; aynıysa hiçbir şey görünmez.
+- Ortamların parolası **hatırla** ile kaydedilmiş olmalı ve Windows oturumun açık olmalı.
+- Uygulamayı ya da workspace dosyasını taşırsan yeniden zamanla. Uygulamayı kaldırmadan önce **Zamanlamayı kaldır**.
+
 ## 4. Şema farkları
 ![Şema](img/sema.png)
 
 Soldan nesneleri, sağ üstten tek tek değişiklikleri seç. Veri kaybettirebilecek silmeler, roller ve yetkiler seçili gelmez; bilerek işaretlemen gerekir. ⚠ işareti uyarı olduğunu gösterir.
+
+### Yeniden adlandırma
+Adı değişen tablo ve kolonlar "sil + ekle" yerine **Yeniden adlandır** olarak gösterilir, içindeki veri korunur. Bu bir tahmindir: aynı tip ve benzer ad aranır (`adress → address`, `CustomerName → customer_name`). Adı hiç benzemeyenler ekle + sil görünür.
+
+İkisi aslında ayrı kolonlarsa **Yeniden adlandırma değil**'e bas; karar workspace'e kaydedilir. View, fonksiyon ve prosedür metinlerindeki eski adlar kendiliğinden değişmez, onları kaynaktaki halleriyle aktar.
 
 ## 5. Veri farkları
 ![Veri](img/veri.png)
@@ -36,6 +56,23 @@ Lookup, parametre ve ayar tabloları içindir. Tabloları işaretleyip **Seçili
 - **Eşleştirme anahtarı:** varsayılan, birincil anahtardır. Ortamlar arasında kimlikler farklıysa `code` gibi doğal bir anahtar yaz.
 - **Yok sayılan kolonlar:** ör. `updated_at`
 - **WHERE filtresi:** iki tarafa da uygulanır
+- **Maskeleme:** kişisel veriyi sahte değerle değiştirir
+
+### Maskeleme
+Prod verisini dev ya da test ortamına taşırken kullan. `eposta: email, ad: name` biçiminde yaz ya da **Öner** ile kolon adlarından tahmin ettir.
+
+| Tür | Sonuç |
+|---|---|
+| `email` | `u5eb8dcd317bbe44d@example.com` |
+| `name` | Uydurma ad, soyad |
+| `digits` | Rakamlar değişir, biçim kalır: `0532 111 22 33` → `2227 904 26 81` |
+| `text` | 16 karakterlik anlamsız metin |
+| `null` | Boş bırakır; metin olmayan kolonlarda tek seçenek |
+
+- Değerler kaynaktan okunurken değişir; gerçek değer ekrana, SQL'e ve dosyaya girmez.
+- Aynı değer her tabloda aynı sonucu verir. Bunu sağlayan anahtar bilgisayarında kalır; başka bilgisayarda sonuç farklıdır.
+- Hedef prod ise maskeli kolonlar hiç yazılmaz.
+- **Öner** kolon adına bakar, her şeyi yakalayamaz. Serbest metin ve JSON alanlarını kendin kontrol et.
 
 Silinecek satırlar seçili gelmez.
 
@@ -45,6 +82,8 @@ Silinecek satırlar seçili gelmez.
 **SQL'i önizle…** çalışacak SQL'i ve uyarıları gösterir. Buradan `.sql` olarak kaydedebilir ya da uygulayabilirsin. Prod hedefte ortam adını elle yazman gerekir.
 
 Uygulamadan önce geri alma dosyası kaydedilir. İşlem tek transaction'dır; hata olursa tümü geri alınır. Tek istisna, PostgreSQL enum'larına eklenen değerlerdir: onlar önce ve ayrı kaydedilir.
+
+**MySQL / MariaDB farklıdır:** bu sunucular yapısal değişiklikleri geri alamaz. Şema aktarımı ortada hata verirse önceki ifadeler kalır; uygulama kaçının uygulandığını söyler ve geri alma dosyasını yine hazırlar. Veri aktarımı orada da tek işlemdir.
 
 > Şema geri alma dosyası yapıyı geri getirir, silinen veriyi getirmez. Veri geri alma dosyası gerçek satırları içerir; paylaşırken dikkat et. Prod'a aktarmadan önce veritabanının yedeğini al.
 
@@ -64,8 +103,8 @@ Migration'ların bulunduğu proje klasörünü seç. API ya da Web projen ayrıy
 ## Otomatik aktarılmayanlar
 - **Gösterilir, elle yapılır:** SQL Server'da identity ekleme/kaldırma, temporal, bellek içi ve bölümlenmiş tablolar; PostgreSQL'de enum'dan değer silme, domain/composite tip ve bölümleme değişikliği.
 - **Uyarı olarak listelenir:** RLS politikaları, aggregate'ler, CLR ve şifreli modüller, XML/spatial index'ler.
-- **Karşılaştırılmaz:** açıklamalar, nesne sahipliği, synonym.
-- **Yeniden adlandırma** "ekle + sil" görünür.
+- **Karşılaştırılmaz:** açıklamalar (MySQL kolon açıklamaları hariç), nesne sahipliği, synonym.
+- **MySQL / MariaDB:** kullanıcı yetkileri, event'ler, tablo motoru ve bölümlenmiş tablolar aktarılmaz. View ve prosedürlerin DEFINER bilgisi taşınmaz; aktaran kullanıcı sahip olur.
 
 ## Sık karşılaşılan durumlar
 | Durum | Çözüm |

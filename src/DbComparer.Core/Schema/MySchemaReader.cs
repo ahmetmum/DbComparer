@@ -20,8 +20,8 @@ static partial class MySchemaReader
         await QueryAsync(c, "SELECT VERSION(), DATABASE()", r => (s.ServerVersion, db) = (r.Str(0), r.Str(1)), ct);
         await QueryAsync(c, "SELECT LOWER(CONCAT(table_name, '.', column_name)) FROM information_schema.columns WHERE table_schema='information_schema' AND LOWER(table_name) IN ('statistics','check_constraints','table_constraints')", r => columns.Add(r.Str(0)), ct);
         var maria = s.ServerVersion.Contains("MariaDB", StringComparison.OrdinalIgnoreCase);
-        // MySQL ifadeleri katalogda kaçışlı saklar: _utf8mb4\'x\'
-        string Expr(string x) => maria ? x : x.Replace("\\'", "'");
+        // MySQL ifadeleri katalogda bir kez daha kaçışlı saklar: _utf8mb4\'it\\\'s\' → _utf8mb4'it\'s'
+        string Expr(string x) => maria ? x : Escape().Replace(x, m => m.Value[1] switch { 'n' => "\n", 'r' => "\r", '0' => "\0", 'Z' => "\x1a", var c => c.ToString() });
 
         var tables = new Dictionary<string, TableDef>();
         await QueryAsync(c, """
@@ -118,6 +118,9 @@ static partial class MySchemaReader
         return s;
     }
 
+    /// <summary>Gövdeyle birlikte saklanabilen sondaki noktalı virgül anlam taşımaz.</summary>
+    static string End(string sql) => sql.TrimEnd(' ', '\t', '\r', '\n', ';');
+
     static async Task ReadChecks(DbConnection c, DbSchema s, Dictionary<string, TableDef> tables, HashSet<string> columns, bool maria, Func<string, string> expr, CancellationToken ct)
     {
         if (!columns.Contains("check_constraints.check_clause")) return; // MySQL 5.7
@@ -167,7 +170,7 @@ static partial class MySchemaReader
                 if (r.StrN(2) is not { } def) { s.Warnings.Add(L.F($"Tanımı okunamadı (yetki yok): {name}")); return; }
                 s.Objects.Add(new()
                 {
-                    Kind = type == "FUNCTION" ? ObjectKind.Function : ObjectKind.Procedure, Name = name, DropSql = $"DROP {type} {Q(name)}", Definition = Definer().Replace(def, "CREATE ", 1),
+                    Kind = type == "FUNCTION" ? ObjectKind.Function : ObjectKind.Procedure, Name = name, DropSql = $"DROP {type} {Q(name)}", Definition = End(Definer().Replace(def, "CREATE ", 1)),
                 });
             }, ct);
 
@@ -175,7 +178,7 @@ static partial class MySchemaReader
             s.Objects.Add(new()
             {
                 Kind = ObjectKind.Trigger, Name = $"{r.Str(3)}.{r.Str(0)}", DropSql = $"DROP TRIGGER {Q(r.Str(0))}", Parent = tables.TryGetValue(r.Str(3), out var t) ? t.Key : null,
-                Definition = $"CREATE TRIGGER {Q(r.Str(0))} {r.Str(1)} {r.Str(2)} ON {Q(r.Str(3))} FOR EACH ROW {r.Str(4)}",
+                Definition = $"CREATE TRIGGER {Q(r.Str(0))} {r.Str(1)} {r.Str(2)} ON {Q(r.Str(3))} FOR EACH ROW {End(r.Str(4))}",
             }), ct);
         await QueryAsync(c, "SELECT event_name FROM information_schema.events WHERE event_schema=DATABASE() ORDER BY 1", r => s.Warnings.Add(L.F($"Zamanlanmış olay (event) karşılaştırılmadı: {r.Str(0)}")), ct);
 
@@ -187,6 +190,7 @@ static partial class MySchemaReader
         }
     }
 
+    [GeneratedRegex(@"\\.", RegexOptions.Singleline)] private static partial Regex Escape();
     [GeneratedRegex(@"^(tinyint|smallint|mediumint|int|bigint)\(\d+\)")] private static partial Regex IntWidth();
     [GeneratedRegex(@"^(current_timestamp|now)(\(\d*\))?$", RegexOptions.IgnoreCase)] private static partial Regex IsNow();
     [GeneratedRegex(@"\bcurrent_timestamp(?:\(\)|(\(\d+\)))?", RegexOptions.IgnoreCase)] private static partial Regex Now();

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Kullanım kılavuzu · DbComparer</title><style>
+:root{color-scheme:light dark;--bg:#fff;--side:#f4f6f8;--fg:#1c2430;--mut:#5d6776;--ln:#dfe3e9;--ac:#1d4ed8;--code:#f1f3f6}
+@media(prefers-color-scheme:dark){:root{--bg:#171a20;--side:#111419;--fg:#e6e9ee;--mut:#9aa3b0;--ln:#2c323c;--ac:#8fb0ff;--code:#222730}}
+*{box-sizing:border-box}html{scroll-padding-top:20px}body{margin:0;display:grid;grid-template-columns:250px minmax(0,1fr);background:var(--bg);color:var(--fg);font:16px/1.65 Inter,"Segoe UI",system-ui,sans-serif}
+nav{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 20px;background:var(--side);font-size:14px}nav b{display:block;font-size:17px;margin-bottom:14px}
+nav a{display:block;padding:4px 0;color:var(--mut);text-decoration:none}nav a:hover,nav a.on{color:var(--fg)}nav a.on{font-weight:600}nav .toc{margin:6px 0 14px 12px}
+main{max-width:860px;padding:44px 48px 80px}h1{font-size:32px;line-height:1.2;margin:0 0 20px}h2{font-size:22px;margin:44px 0 10px}h3{font-size:17px;margin:28px 0 8px}
+a{color:var(--ac)}img{max-width:100%;border:1px solid var(--ln);border-radius:10px}code{background:var(--code);border-radius:5px;padding:2px 5px;font:.88em "Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+pre{background:var(--code);border-radius:10px;padding:14px 16px;overflow-x:auto}pre code{padding:0;background:none;overflow-wrap:normal}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--ln)}th{color:var(--mut);font-size:13px}
+blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:10px}.fig{background:#fff;color:#1c2430;border:1px solid var(--ln);border-radius:10px;padding:16px;overflow-x:auto;text-align:center}.fig svg{max-width:100%;height:auto}
+@media(max-width:820px){body{display:block}nav{position:static;height:auto}main{padding:28px 20px}}@media print{nav{display:none}body{display:block}}
+</style></head><body><nav><b>DbComparer</b><a class="on" href="KULLANIM.html">Kullanım</a><div class="toc"><a href="#workspace-ve-ortamlar">1. Workspace ve ortamlar</a><a href="#yon">2. Yön</a><a href="#ortam-ozeti">3. Ortam özeti</a><a href="#sema-farklar">4. Şema farkları</a><a href="#veri-farklar">5. Veri farkları</a><a href="#onizleme-ve-uygulama">6. Önizleme ve uygulama</a><a href="#ef-migration">7. EF migration</a><a href="#otomatik-aktarlmayanlar">Otomatik aktarılmayanlar</a><a href="#sk-karslaslan-durumlar">Sık karşılaşılan durumlar</a></div><a href="KURULUM.html">Kurulum</a><a href="MIMARI.html">Mimari</a></nav><main>
+<h1 id="kullanm-klavuzu">Kullanım kılavuzu</h1>
+<h2 id="workspace-ve-ortamlar">1. Workspace ve ortamlar</h2>
+<p><strong>Yeni workspace</strong> ile bir ad ve veritabanı motoru seç. Bir workspace'teki tüm ortamlar aynı motoru kullanır. Soldaki <strong>Ekle</strong> ile bağlantıları gir ve <strong>Bağlantıyı dene</strong> ile kontrol et.</p>
+<p>Bilgileri kaydedince ortam keşfedilir: sunucu sürümü, boyut, tablo sayısı, kullanıcı, yetkiler ve EF geçmişinin varlığı okunur. Özet, ortam listesinde ve akış kartında görünür; ayrıntı için üzerine gel. Sonradan yenilemek için ortamın <strong>⋯ → Keşfet</strong> menüsünü kullan. Sunucu sürümleri farklıysa ortam özetinde uyarı çıkar.</p>
+<p>Nesne listelerinde ad önündeki renkli etiket türü gösterir: TABLE, VIEW, MVIEW (materialized view), SP (prosedür), FUNC, TRIG, SEQ, TYPE, SCHEMA, ROLE, EXT, GRANT (yetki). Şema adı soluk, nesne adı koyu yazılır.</p>
+<p>Ortamlar adlarına göre <strong>dev → test → qa → prod</strong> sırasına dizilir ve renklendirilir. <code>uat</code>, <code>staging</code> ve <code>preprod</code> da qa aşamasına girer. Canlı ortamda <strong>Prod ortamı</strong> kutusunu mutlaka işaretle: yazma onayını adın değil bu kutu açar.</p>
+<p><code>.dbcmp</code> dosyasını ekiple paylaşabilirsin; parola içermez, herkes kendi parolasını girer.</p>
+<h3 id="sema-anlk-goruntusu">Şema anlık görüntüsü</h3>
+<p>Bir ortamın <strong>⋯ → Şema anlık görüntüsü al…</strong> menüsü, o anki şemayı <code>.dbsnap</code> dosyasına yazar ve salt okunur bir ortam olarak ekler. Yayından önceki hali saklamak ya da bağlanamadığın bir sunucuyla karşılaştırmak için kullan. Başkasının gönderdiği dosyayı <strong>Ekle → Anlık görüntü dosyası…</strong> ile aç.</p>
+<p>Dosyada veri ve parola yoktur, ama tablo ve kod tanımları vardır. Anlık görüntüye yazılmaz; hedef seçersen SQL'i yalnızca dosyaya kaydedebilirsin.</p>
+<h2 id="yon">2. Yön</h2>
+<p>Üstteki <strong>Kaynak ⇄ Hedef</strong> seçimi her ekranda geçerlidir. Değişiklikler yalnızca hedefe yazılır. Ortadaki düğme yönü ters çevirir.</p>
+<h2 id="ortam-ozeti">3. Ortam özeti</h2>
+<p><strong>Tüm ortamları karşılaştır</strong> kaynağı referans alır. Akıştaki bir ortama tıklayınca onun şema farkları açılır.</p>
+<p><img src="../img/ozet.png" alt="Ortam özeti" /></p>
+<ul>
+<li><strong>yok:</strong> kaynakta var, bu ortamda yok</li>
+<li><strong>yalnızca burada:</strong> bu ortamda var, kaynakta yok</li>
+<li><strong>n fark:</strong> iki tarafta da var, tanımı farklı</li>
+</ul>
+<h3 id="html-rapor">HTML rapor</h3>
+<p><strong>Rapor…</strong> düğmesi farkları tek bir HTML dosyasına yazar; internetsiz açılır, e-postayla gönderilebilir. Ortam özeti ve şema raporunda tanımların tamamı, veri raporunda yalnızca satır sayıları bulunur.</p>
+<h3 id="zamanlanms-kontrol">Zamanlanmış kontrol</h3>
+<p><strong>Zamanla…</strong> ile bu karşılaştırmayı her gün ya da birkaç saatte bir kendiliğinden çalıştırırsın. Seçili kaynak referans alınır, hiçbir ortama yazılmaz.</p>
+<ul>
+<li>Rapor <code>%APPDATA%\DbComparer\reports</code> klasörüne yazılır, son 30'u saklanır.</li>
+<li>Sonuç bir öncekinden farklıysa küçük bir pencere açılır; aynıysa hiçbir şey görünmez.</li>
+<li>Ortamların parolası <strong>hatırla</strong> ile kaydedilmiş olmalı ve Windows oturumun açık olmalı.</li>
+<li>Uygulamayı ya da workspace dosyasını taşırsan yeniden zamanla. Uygulamayı kaldırmadan önce <strong>Zamanlamayı kaldır</strong>.</li>
+</ul>
+<h2 id="sema-farklar">4. Şema farkları</h2>
+<p><img src="../img/sema.png" alt="Şema" /></p>
+<p>Soldan nesneleri, sağ üstten tek tek değişiklikleri seç. Veri kaybettirebilecek silmeler, roller ve yetkiler seçili gelmez; bilerek işaretlemen gerekir. ⚠ işareti uyarı olduğunu gösterir.</p>
+<h3 id="yeniden-adlandrma">Yeniden adlandırma</h3>
+<p>Adı değişen tablo ve kolonlar &quot;sil + ekle&quot; yerine <strong>Yeniden adlandır</strong> olarak gösterilir, içindeki veri korunur. Bu bir tahmindir: aynı tip ve benzer ad aranır (<code>adress → address</code>, <code>CustomerName → customer_name</code>). Adı hiç benzemeyenler ekle + sil görünür.</p>
+<p>İkisi aslında ayrı kolonlarsa <strong>Yeniden adlandırma değil</strong>'e bas; karar workspace'e kaydedilir. View, fonksiyon ve prosedür metinlerindeki eski adlar kendiliğinden değişmez, onları kaynaktaki halleriyle aktar.</p>
+<h2 id="veri-farklar">5. Veri farkları</h2>
+<p><img src="../img/veri.png" alt="Veri" /></p>
+<p>Lookup, parametre ve ayar tabloları içindir. Tabloları işaretleyip <strong>Seçilileri karşılaştır</strong>'a bas. Tablo başına şunları ayarlayabilirsin:</p>
+<ul>
+<li><strong>Eşleştirme anahtarı:</strong> varsayılan, birincil anahtardır. Ortamlar arasında kimlikler farklıysa <code>code</code> gibi doğal bir anahtar yaz.</li>
+<li><strong>Yok sayılan kolonlar:</strong> ör. <code>updated_at</code></li>
+<li><strong>WHERE filtresi:</strong> iki tarafa da uygulanır</li>
+<li><strong>Maskeleme:</strong> kişisel veriyi sahte değerle değiştirir</li>
+</ul>
+<h3 id="maskeleme">Maskeleme</h3>
+<p>Prod verisini dev ya da test ortamına taşırken kullan. <code>eposta: email, ad: name</code> biçiminde yaz ya da <strong>Öner</strong> ile kolon adlarından tahmin ettir.</p>
+<table>
+<thead>
+<tr>
+<th>Tür</th>
+<th>Sonuç</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td><code>u5eb8dcd317bbe44d@example.com</code></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td>Uydurma ad, soyad</td>
+</tr>
+<tr>
+<td><code>digits</code></td>
+<td>Rakamlar değişir, biçim kalır: <code>0532 111 22 33</code> → <code>2227 904 26 81</code></td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>16 karakterlik anlamsız metin</td>
+</tr>
+<tr>
+<td><code>null</code></td>
+<td>Boş bırakır; metin olmayan kolonlarda tek seçenek</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Değerler kaynaktan okunurken değişir; gerçek değer ekrana, SQL'e ve dosyaya girmez.</li>
+<li>Aynı değer her tabloda aynı sonucu verir. Bunu sağlayan anahtar bilgisayarında kalır; başka bilgisayarda sonuç farklıdır.</li>
+<li>Hedef prod ise maskeli kolonlar hiç yazılmaz.</li>
+<li><strong>Öner</strong> kolon adına bakar, her şeyi yakalayamaz. Serbest metin ve JSON alanlarını kendin kontrol et.</li>
+</ul>
+<p>Silinecek satırlar seçili gelmez.</p>
+<h2 id="onizleme-ve-uygulama">6. Önizleme ve uygulama</h2>
+<p><img src="../img/onizleme.png" alt="Önizleme" /></p>
+<p><strong>SQL'i önizle…</strong> çalışacak SQL'i ve uyarıları gösterir. Buradan <code>.sql</code> olarak kaydedebilir ya da uygulayabilirsin. Prod hedefte ortam adını elle yazman gerekir.</p>
+<p>Uygulamadan önce geri alma dosyası kaydedilir. İşlem tek transaction'dır; hata olursa tümü geri alınır. Tek istisna, PostgreSQL enum'larına eklenen değerlerdir: onlar önce ve ayrı kaydedilir.</p>
+<p><strong>MySQL / MariaDB farklıdır:</strong> bu sunucular yapısal değişiklikleri geri alamaz. Şema aktarımı ortada hata verirse önceki ifadeler kalır; uygulama kaçının uygulandığını söyler ve geri alma dosyasını yine hazırlar. Veri aktarımı orada da tek işlemdir.</p>
+<blockquote>
+<p>Şema geri alma dosyası yapıyı geri getirir, silinen veriyi getirmez. Veri geri alma dosyası gerçek satırları içerir; paylaşırken dikkat et. Prod'a aktarmadan önce veritabanının yedeğini al.</p>
+</blockquote>
+<h2 id="ef-migration">7. EF migration</h2>
+<p>Migration'ların bulunduğu proje klasörünü seç. API ya da Web projen ayrıysa başlangıç projesini, birden çok context varsa DbContext adını da gir.</p>
+<table>
+<thead>
+<tr>
+<th>Düğme</th>
+<th>Ne yapar</th>
+<th>Projeyi derler mi</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Durumu kontrol et</strong></td>
+<td>Hangi migration hangi ortamda uygulanmış, gösterir</td>
+<td>Hayır</td>
+</tr>
+<tr>
+<td><strong>Bekleyenleri uygula</strong></td>
+<td>EF'in ürettiği SQL'i önizleyip hedefe uygular</td>
+<td>Evet</td>
+</tr>
+<tr>
+<td><strong>Elle değişiklikleri ara</strong></td>
+<td>Migration'lardan gelmeyen farkları bulur</td>
+<td>Evet</td>
+</tr>
+</tbody>
+</table>
+<p>&quot;Elle değişiklikleri ara&quot;, ortama uygulanmış migration'lardan geçici bir veritabanı kurar, karşılaştırır ve siler. Prod sunucusunda geçici veritabanı açılmaz.</p>
+<p><code>CREATE INDEX CONCURRENTLY</code> gibi transaction içinde çalışamayan migration'ları <code>dotnet ef</code> ile uygula.</p>
+<h2 id="otomatik-aktarlmayanlar">Otomatik aktarılmayanlar</h2>
+<ul>
+<li><strong>Gösterilir, elle yapılır:</strong> SQL Server'da identity ekleme/kaldırma, temporal, bellek içi ve bölümlenmiş tablolar; PostgreSQL'de enum'dan değer silme, domain/composite tip ve bölümleme değişikliği.</li>
+<li><strong>Uyarı olarak listelenir:</strong> RLS politikaları, aggregate'ler, CLR ve şifreli modüller, XML/spatial index'ler.</li>
+<li><strong>Karşılaştırılmaz:</strong> açıklamalar (MySQL kolon açıklamaları hariç), nesne sahipliği, synonym.</li>
+<li><strong>MySQL / MariaDB:</strong> kullanıcı yetkileri, event'ler, tablo motoru ve bölümlenmiş tablolar aktarılmaz. View ve prosedürlerin DEFINER bilgisi taşınmaz; aktaran kullanıcı sahip olur.</li>
+</ul>
+<h2 id="sk-karslaslan-durumlar">Sık karşılaşılan durumlar</h2>
+<table>
+<thead>
+<tr>
+<th>Durum</th>
+<th>Çözüm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&quot;dotnet ef aracı kurulu değil&quot;</td>
+<td><code>dotnet tool install --global dotnet-ef</code></td>
+</tr>
+<tr>
+<td>&quot;Hedefin migration geçmişi önizlemeden sonra değişmiş&quot;</td>
+<td>Başka biri migration uygulamış; yeniden dene</td>
+</tr>
+<tr>
+<td>Geçici veritabanı açılamadı</td>
+<td>Seçilen sunucuda CREATE DATABASE yetkisi iste ya da başka sunucu seç</td>
+</tr>
+<tr>
+<td>Sertifika hatası</td>
+<td>Sunucuya güvenilir sertifika kur; yalnızca iç ağda &quot;Sunucu sertifikasını doğrulama&quot; seçeneğini kullan</td>
+</tr>
+</tbody>
+</table>
+</main></body></html>

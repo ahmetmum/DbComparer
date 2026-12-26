@@ -22,11 +22,11 @@ flowchart LR
     tmp[("dbcomparer_shadow_…<br/>geçici")]
   end
   prod[(Prod)]
-  app -->|"5432 / 1433"| dev & test & qa
+  app -->|"5432 / 1433 / 3306"| dev & test & qa
   app -->|"kur, oku, sil"| tmp
   app -->|"oku; yazma adla onaylanır"| prod
 ```
-Bilgisayardan her veritabanına ağ erişimi gerekir (varsayılan PostgreSQL 5432, SQL Server 1433). Ortamlar birbirine bağlanmaz; veri uygulamanın üzerinden geçer.
+Bilgisayardan her veritabanına ağ erişimi gerekir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306). Ortamlar birbirine bağlanmaz; veri uygulamanın üzerinden geçer.
 
 ## Bileşenler
 ```mermaid
@@ -36,22 +36,25 @@ flowchart TB
   end
   subgraph Core["DbComparer.Core"]
     w["Workspaces<br/>dosya, parola"]
-    c["Connections<br/>Npgsql, SqlClient"]
+    c["Connections<br/>Npgsql, SqlClient, MySqlConnector"]
     s["Schema<br/>katalog okuma, karşılaştırma"]
     d["Data<br/>akış halinde karşılaştırma"]
     e["Ef<br/>migration durumu, sapma, uygulama"]
     dep["Deploy<br/>script üretme, çalıştırma"]
+    r["Reports<br/>HTML rapor, zamanlanmış kontrol"]
   end
-  vm --> w & s & d & e & dep
+  vm --> w & s & d & e & dep & r
+  r --> w & s
   s & d & e & dep --> c
   e --> s
 ```
 
 | Klasör | Sorumluluk |
 |---|---|
-| `Schema` | `PgSchemaReader` ve `MsSchemaReader` katalogları ortak modele okur; `SchemaComparer` tek tek seçilebilir değişiklikler üretir |
-| `Data` | Satırları anahtar sırasıyla akıtıp birleştirir; tüm tabloyu belleğe almaz |
-| `Deploy` | Değişiklikleri bağımlılık sırasına dizer, tek transaction'da çalıştırır |
+| `Schema` | `PgSchemaReader`, `MsSchemaReader` ve `MySchemaReader` katalogları ortak modele okur; `Renames` yeniden adlandırmaları tahmin eder; `SchemaComparer` tek tek seçilebilir değişiklikler üretir; `SchemaSnapshot` şemayı dosyada saklar |
+| `Data` | Satırları anahtar sırasıyla akıtıp birleştirir; tüm tabloyu belleğe almaz; `DataMask` kaynak değerlerini okunur okunmaz maskeler |
+| `Deploy` | Değişiklikleri bağımlılık sırasına dizer, tek transaction'da çalıştırır (MySQL'de yapısal ifadeler transaction dışıdır) |
+| `Reports` | Tek dosyalık HTML rapor; Windows Görev Zamanlayıcı ile çalışan kontrol |
 | `Ef` | Geçmiş tablosunu okur, `dotnet ef` ile SQL ürettirir, geçici veritabanıyla sapma bulur |
 | `Workspaces` | `.dbcmp` dosyası, parola deposu, geri alma klasörü |
 
@@ -95,13 +98,17 @@ Bekleyen ve atlanmış migration'lar geçici veritabanına girmez; bu yüzden el
 
 ## Tasarım kararları
 - **Çeviri:** koddaki Türkçe metin aynı zamanda anahtardır (`L.T`, `L.F`, XAML'de `v:T`); İngilizcesi `en.json` dosyasındadır. Eksik çeviriyi testler yakalar.
-- **Şema motoru projenin içinde:** DacFx gibi bir bağımlılık yok; iki motor aynı modeli ve aynı arayüzü kullanır.
+- **Şema motoru projenin içinde:** DacFx gibi bir bağımlılık yok; üç motor aynı modeli ve aynı arayüzü kullanır.
 - **Değerler kayıpsız metin olarak taşınır:** tarih, ondalık ve ikili veriler sürücü dönüşümünden etkilenmez.
 - **Satırlar beklenen eski değerle eşleştirilir:** hedef önizlemeden sonra değiştiyse satır sayısı tutmaz ve işlem geri alınır.
+- **Yeniden adlandırma karşılaştırmadan önce uygulanır:** hedef modelin bir kopyasında adlar değiştirilir, kalan farklar bu kopyaya göre çıkar. Script önce adları değiştirir, sonra diğerlerini uygular.
+- **MySQL'de tablo başına tek `ALTER TABLE`:** transaction olmadığı için en azından bir tablonun değişikliği ya tümüyle olur ya hiç olmaz.
+- **Zamanlanmış kontrol ayrı bir servis değildir:** Görev Zamanlayıcı uygulamayı `--scheduled-check` ile penceresiz açar; iş bitince kapanır.
 - **`dotnet ef` çağrıları sıralıdır:** araç, projenin `obj` klasörüne yazdığı için aynı anda iki çağrı çakışır.
 
 ## Güvenlik
 - Parolalar workspace dosyasına yazılmaz. "Hatırla" seçilirse Windows DPAPI ile, o Windows hesabına özel şifrelenir.
+- Maskeleme HMAC-SHA256 kullanır; anahtar kullanıcının klasöründedir. Bu anahtarı ele geçiren, tahmin edebildiği değerleri deneyerek eşleştirebilir; anahtarı paylaşma.
 - Prod işareti workspace'tedir ve uygulama tarafında bir önlemdir; gerçek sınırı veritabanı yetkileri koymalıdır.
 - EF özellikleri kullanıcının projesini derleyip çalıştırır; yalnızca güvendiğin projeyi seç.
 
