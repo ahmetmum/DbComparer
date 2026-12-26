@@ -525,5 +525,10 @@
   "Bağlandı, ama '{0}' modeli sunucuda yok.": "Connected, but the server has no model '{0}'.",
   "✓ Bağlandı; sunucu model listesi vermedi.": "✓ Connected; the server returned no model list.",
   "✓ Bağlandı; {0} model var.": "✓ Connected; {0} models available.",
-  "Yapılacak işin özeti": "Summary of this deployment"
+  "Yapılacak işin özeti": "Summary of this deployment",
+  "Her seferinde sorulsun": "Ask every time",
+  "Seç…": "Browse…",
+  "Workspace klasörü": "Workspace folder",
+  "Yeni workspace'ler buraya kaydedilir, dosya açma penceresi burada başlar ve klasördekiler menüde listelenir. Var olan dosyalar taşınmaz.": "New workspaces are saved here, the open dialog starts here, and the workspaces in the folder are listed in the menu. Existing files are not moved.",
+  "Bu klasör yok ya da ulaşılamıyor.": "This folder does not exist or cannot be reached."
 }

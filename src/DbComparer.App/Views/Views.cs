@@ -19,6 +19,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         Welcome.LayoutUpdated += (_, _) => Backdrop.FlowLeft = Welcome.Bounds.Right + 30;
     }
+
+    void MenuOpened(object? sender, EventArgs e) => _ = (DataContext as MainViewModel)?.RefreshFolder();
 }
 public partial class SchemaView : UserControl { public SchemaView() => InitializeComponent(); }
 

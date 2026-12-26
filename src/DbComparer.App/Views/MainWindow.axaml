@@ -15,8 +15,8 @@
             <Path Classes="icon small" Data="{StaticResource IconDown}" VerticalAlignment="Center"/>
           </StackPanel>
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft">
-              <StackPanel Width="330" Spacing="2">
+            <Flyout Placement="BottomEdgeAlignedLeft" Opened="MenuOpened">
+              <ScrollViewer MaxHeight="560"><StackPanel Width="330" Spacing="2">
                 <Button Classes="quiet" Content="{v:T 'Yeni workspace…'}" HorizontalAlignment="Stretch" Command="{Binding NewWorkspaceCommand}"/>
                 <Button Classes="quiet" Content="{v:T 'Dosya aç…'}" HorizontalAlignment="Stretch" Command="{Binding OpenWorkspaceCommand}"/>
                 <Button Classes="quiet" Content="{v:T 'Ayarlar…'}" HorizontalAlignment="Stretch" Command="{Binding OpenSettingsCommand}"/>
@@ -31,7 +31,17 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-              </StackPanel>
+                <TextBlock Classes="muted" Text="{v:T 'Workspace klasörü'}" Margin="13,10,0,4" IsVisible="{Binding FolderWorkspaces.Count}"/>
+                <ItemsControl ItemsSource="{Binding FolderWorkspaces}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="quiet" HorizontalAlignment="Stretch" Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding}">
+                        <TextBlock Text="{Binding Converter={x:Static v:Convert.FileName}}" TextTrimming="CharacterEllipsis"/>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel></ScrollViewer>
             </Flyout>
           </Button.Flyout>
         </Button>
@@ -131,6 +141,16 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <TextBlock Classes="muted" Text="{v:T 'Workspace klasörü'}" FontWeight="SemiBold" IsVisible="{Binding FolderWorkspaces.Count}"/>
+        <ScrollViewer MaxHeight="230"><ItemsControl ItemsSource="{Binding FolderWorkspaces}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Button Classes="chrome" HorizontalAlignment="Stretch" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}">
+                <StackPanel><TextBlock Text="{Binding Converter={x:Static v:Convert.FileName}}" FontWeight="SemiBold"/><TextBlock Classes="muted" Text="{Binding}" TextTrimming="PathSegmentEllipsis"/></StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl></ScrollViewer>
       </StackPanel>
       </Grid>
 

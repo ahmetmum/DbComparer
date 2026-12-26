@@ -31,15 +31,16 @@ sealed class FakeDialogs : IDialogs
     public AiText? Summary, Explain;
     public Func<Func<AiSettings, string?, Task<List<string>>>, Task<SettingsAnswer?>>? OnSettings;
     public Task Error(string text, AiText? explain) { Explain = explain; return Message("Hata", text); }
-    public Task<SettingsAnswer?> Settings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test) => OnSettings?.Invoke(test) ?? Task.FromResult<SettingsAnswer?>(null);
+    public Task<SettingsAnswer?> Settings(AppSettings app, AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test) => OnSettings?.Invoke(test) ?? Task.FromResult<SettingsAnswer?>(null);
     public Task<bool> Confirm(string title, string text, string ok) => Task.FromResult(true);
     public Task<bool> ConfirmProduction(string environment, string text) { ProductionAsked++; return Task.FromResult(false); }
     public Task<PasswordAnswer?> AskPassword(EnvironmentConfig env) => Task.FromResult<PasswordAnswer?>(new("x", false));
     public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<TestResult>> test) => Task.FromResult<EnvironmentAnswer?>(null);
-    public Task<(string name, DbEngine engine)?> NewWorkspace() => Task.FromResult<(string, DbEngine)?>(null);
+    public string? NewName;
+    public Task<(string name, DbEngine engine)?> NewWorkspace() => Task.FromResult<(string, DbEngine)?>(NewName is { } n ? (n, DbEngine.PostgreSql) : null);
     public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true, AiText? summary = null) { Summary = summary; OnPreview?.Invoke(title, script, target, isProduction); return Task.FromResult(true); }
-    public Task<string?> PickOpen(string title, string extension = Workspace.Extension) => Task.FromResult<string?>(null);
-    public Task<string?> PickSave(string title, string suggested, string extension) => Task.FromResult(SaveTo?.Invoke(extension));
+    public Task<string?> PickOpen(string title, string extension = Workspace.Extension, string? folder = null) => Task.FromResult<string?>(null);
+    public Task<string?> PickSave(string title, string suggested, string extension, string? folder = null) => Task.FromResult(SaveTo?.Invoke(extension));
     public Task<string?> PickFolder(string title) => Task.FromResult<string?>(null);
     public Func<string, string>? SaveTo;
     public List<string> Opened { get; } = [];
@@ -338,10 +339,10 @@ public class AppFlowTests
             Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
             d.OnSettings = async test =>
             {
-                var w = WindowDialogs.CreateSettings(new(), false, test);
+                var w = WindowDialogs.CreateSettings(new(), new(), false, test);
                 w.Show();
                 Dispatcher.UIThread.RunJobs();
-                var boxes = w.GetVisualDescendants().OfType<TextBox>().Where(b => b.TemplatedParent == null).ToList();
+                var boxes = w.GetVisualDescendants().OfType<TextBox>().Where(b => b.TemplatedParent == null).Skip(1).ToList(); // ilki workspace klasörü
                 boxes[0].Text = "llm-sunucu";
                 Click(w, "Kaydet");
                 Assert.True(w.IsVisible && DataValidationErrors.GetHasErrors(boxes[0]) && DataValidationErrors.GetHasErrors(boxes[1]));
@@ -353,7 +354,7 @@ public class AppFlowTests
                 Dispatcher.UIThread.RunJobs();
                 Shot(w, "ayarlar");
                 w.Close();
-                return new("tr", new() { Url = AiSettings.NormalizeUrl(llm.Url)!, Model = "qwen3-32b" }, "gizli-anahtar");
+                return new("tr", new(), new() { Url = AiSettings.NormalizeUrl(llm.Url)!, Model = "qwen3-32b" }, "gizli-anahtar");
             };
             await vm.OpenSettings();
             Assert.DoesNotContain(Directory.GetFiles(home), f => File.ReadAllText(f).Contains("gizli-anahtar")); // anahtar açık yazılmaz
@@ -390,11 +391,63 @@ public class AppFlowTests
             preview.Close();
             owner.Close();
 
-            d.OnSettings = _ => Task.FromResult<SettingsAnswer?>(new("tr", new(), null));
+            d.OnSettings = _ => Task.FromResult<SettingsAnswer?>(new("tr", new(), new(), null));
             await vm.OpenSettings();
             Assert.Equal("{}", File.ReadAllText(Path.Combine(home, "secrets.json"))); // adres boşalınca anahtar da silinir
             await vm.Run("iş", _ => throw new InvalidOperationException("bozuk"));
             Assert.Null(d.Explain);
+            return true;
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [Fact]
+    public async Task Workspace_klasoru_kok_olur()
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        var root = Directory.CreateDirectory(Path.Combine(home, "Projeler")).FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        Directory.CreateDirectory(Path.Combine(root, "ekip"));
+        new Workspace { Name = "Stok", Engine = DbEngine.MySql }.Save(Path.Combine(root, "ekip", "Stok.dbcmp"));
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(async () =>
+        {
+            SettingsAnswer? answer = null;
+            var s = WindowDialogs.CreateSettings(new() { WorkspaceFolder = Path.Combine(home, "yok") }, new(), false, (_, _) => Task.FromResult(new List<string>()));
+            s.Show();
+            Dispatcher.UIThread.RunJobs();
+            var box = s.GetVisualDescendants().OfType<TextBox>().First(b => b.TemplatedParent == null);
+            var save = s.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Kaydet"));
+            save.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(s.IsVisible && DataValidationErrors.GetHasErrors(box));
+            box.Text = root + Path.DirectorySeparatorChar;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(DataValidationErrors.GetHasErrors(box));
+            Shot(s, "ayarlar-klasor");
+            s.Close();
+            answer = new("tr", new() { WorkspaceFolder = root }, new(), null);
+
+            var asked = 0;
+            var d = new FakeDialogs { OnSettings = _ => Task.FromResult<SettingsAnswer?>(answer), NewName = "Sipariş: yeni", SaveTo = _ => { asked++; return Path.Combine(root, "baska.dbcmp"); } };
+            var vm = new MainViewModel(d);
+            var w = new MainWindow { DataContext = vm };
+            w.Show();
+            await vm.OpenSettings();
+            await vm.RefreshFolder();
+            Assert.Equal("Stok", Path.GetFileNameWithoutExtension(Assert.Single(vm.FolderWorkspaces)));
+            Dispatcher.UIThread.RunJobs();
+            Shot(w, "ilk-klasor");
+            await vm.NewWorkspaceCommand.ExecuteAsync(null);
+            Assert.Equal((0, root), (asked, vm.WorkspaceFolder)); // sormadan köke kaydedildi
+            Assert.Equal("Sipariş: yeni", vm.Workspace!.Name);
+            await vm.NewWorkspaceCommand.ExecuteAsync(null);
+            Assert.Equal(1, asked); // aynı ad varsa üstüne yazmaz, sorar
+            Assert.Equal(root, new MainViewModel(d).App.WorkspaceFolder);
+            Directory.Move(root, root + "2"); // klasör kaybolursa uygulama çalışmaya devam eder
+            await vm.RefreshFolder();
+            Assert.Empty(vm.FolderWorkspaces);
+            w.Close();
             return true;
         }, CancellationToken.None);
         await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));

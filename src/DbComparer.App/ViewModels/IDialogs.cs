@@ -19,13 +19,13 @@ public delegate Task<string> AiText(CancellationToken ct);
 public sealed record TestResult(string Text, AiText? Explain = null);
 
 /// <param name="Key">null: değiştirilmedi.</param>
-public sealed record SettingsAnswer(string Language, AiSettings Ai, string? Key);
+public sealed record SettingsAnswer(string Language, AppSettings App, AiSettings Ai, string? Key);
 
 public interface IDialogs
 {
     Task Error(string text, AiText? explain);
     /// <param name="test">Modelleri listeler; adres ya da anahtar yanlışsa hata verir.</param>
-    Task<SettingsAnswer?> Settings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test);
+    Task<SettingsAnswer?> Settings(AppSettings app, AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test);
     Task Message(string title, string text);
     Task<bool> Confirm(string title, string text, string ok);
     /// <summary>Kullanıcının ortam adını elle yazmasını ister.</summary>
@@ -35,8 +35,8 @@ public interface IDialogs
     Task<(string name, DbEngine engine)?> NewWorkspace();
     /// <summary>true: uygulanması istendi. canApply false ise yalnızca kaydedilebilir.</summary>
     Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true, AiText? summary = null);
-    Task<string?> PickOpen(string title, string extension = Workspace.Extension);
-    Task<string?> PickSave(string title, string suggested, string extension);
+    Task<string?> PickOpen(string title, string extension = Workspace.Extension, string? folder = null);
+    Task<string?> PickSave(string title, string suggested, string extension, string? folder = null);
     Task<string?> PickFolder(string title);
     /// <param name="exists">Kayıtlı bir zamanlama var mı.</param>
     /// <param name="missing">Parolası kayıtlı olmayan ortamlar.</param>

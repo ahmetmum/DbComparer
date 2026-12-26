@@ -60,7 +60,7 @@ dotnet tool install --global dotnet-ef
 | Ne | Nerede |
 |---|---|
 | Workspace | Senin seçtiğin klasördeki `.dbcmp` dosyası |
-| Dil, son açılanlar, pencere boyutu | `%APPDATA%\DbComparer` |
+| Dil, son açılanlar, pencere boyutu, workspace klasörü | `%APPDATA%\DbComparer` |
 | Yapay zekâ adresi ve modeli | `%APPDATA%\DbComparer\ai.json` (anahtar parolalarla birlikte şifreli) |
 | Saklanan parolalar | `%APPDATA%\DbComparer\secrets.json` (DPAPI ile şifreli) |
 | Geri alma dosyaları | `%APPDATA%\DbComparer\backups` |

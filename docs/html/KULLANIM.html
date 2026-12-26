@@ -171,7 +171,11 @@ blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:
 <p>&quot;Elle değişiklikleri ara&quot;, ortama uygulanmış migration'lardan geçici bir veritabanı kurar, karşılaştırır ve siler. Prod sunucusunda geçici veritabanı açılmaz.</p>
 <p><code>CREATE INDEX CONCURRENTLY</code> gibi transaction içinde çalışamayan migration'ları <code>dotnet ef</code> ile uygula.</p>
 <h2 id="ayarlar-ve-yapay-zeka">8. Ayarlar ve yapay zekâ</h2>
-<p>Sağ alttaki <strong>Ayarlar</strong> düğmesinden dili ve isteğe bağlı yapay zekâ sunucusunu ayarlarsın. Şirket içindeki vLLM, Ollama, LM Studio ya da LiteLLM gibi OpenAI uyumlu her sunucu olur.</p>
+<p>Sağ alttaki <strong>Ayarlar</strong> düğmesinden dili, workspace klasörünü ve isteğe bağlı yapay zekâ sunucusunu ayarlarsın.</p>
+<h3 id="workspace-klasoru">Workspace klasörü</h3>
+<p>Bir klasör seçersen yeni workspace'ler sorulmadan oraya kaydedilir, <strong>Dosya aç</strong> orada başlar ve klasördeki workspace'ler (üç alt klasöre kadar) ilk ekranda ve sol üst menüde listelenir. Ortak bir ağ klasörü de olur. Var olan dosyalar taşınmaz; istersen kendin taşı, klasörde görünürler.</p>
+<h3 id="yapay-zeka">Yapay zekâ</h3>
+<p>Şirket içindeki vLLM, Ollama, LM Studio ya da LiteLLM gibi OpenAI uyumlu her sunucu olur.</p>
 <ol>
 <li><strong>Adres:</strong> ör. <code>http://llm-sunucu:8000/v1</code>. Yalnızca sunucuyu yazarsan <code>/v1</code> eklenir.</li>
 <li><strong>API anahtarı:</strong> sunucu istemiyorsa boş bırak.</li>

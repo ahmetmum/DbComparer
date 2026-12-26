@@ -61,6 +61,7 @@ public sealed partial class MainViewModel : ObservableObject
     public Action<string>? ChangeLanguage { get; set; }
     public string OtherLanguage => L.IsEnglish ? "Türkçe" : "English";
     [RelayCommand] void SwitchLanguage() => ChangeLanguage?.Invoke(L.IsEnglish ? "tr" : "en");
+    public AppSettings App { get; private set; } = AppSettings.Load();
     public AiSettings Ai { get; private set; } = AiSettings.Load();
 
     AiText? Ask(Func<(string system, string user)> prompt) => !Ai.IsConfigured ? null
@@ -70,15 +71,17 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     public async Task OpenSettings()
     {
-        if (await Dialogs.Settings(Ai, _passwords.Get(AiSettings.KeyId) != null, (s, key) => Task.Run(() => new AiClient(s, key ?? _passwords.Get(AiSettings.KeyId)).ModelsAsync())) is not { } a) return;
+        if (await Dialogs.Settings(App, Ai, _passwords.Get(AiSettings.KeyId) != null, (s, key) => Task.Run(() => new AiClient(s, key ?? _passwords.Get(AiSettings.KeyId)).ModelsAsync())) is not { } a) return;
         try
         {
+            a.App.Save();
             a.Ai.Save();
             if (a.Ai.Url == "") _passwords.Forget(AiSettings.KeyId);
             else if (a.Key != null) _passwords.Set(AiSettings.KeyId, a.Key, persist: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Dialogs.Message(L.T("Ayarlar kaydedilemedi"), e.Message); return; }
-        Ai = a.Ai;
+        (App, Ai) = (a.App, a.Ai);
+        _ = RefreshFolder();
         Status = L.T("Ayarlar kaydedildi");
         if (a.Language != (L.IsEnglish ? "en" : "tr")) ChangeLanguage?.Invoke(a.Language);
     }
@@ -98,6 +101,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<EnvironmentVm> Environments { get; } = [];
     public ObservableCollection<string> Recent { get; } = [];
+    /// <summary>Workspace klasöründe olup son açılanlarda bulunmayanlar.</summary>
+    public ObservableCollection<string> FolderWorkspaces { get; } = [];
     public SchemaViewModel Schema { get; }
     public DataViewModel Data { get; }
     public OverviewViewModel Overview { get; }
@@ -128,8 +133,21 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception e) when (e is IOException or JsonException) { }
     }
 
+    /// <summary>Klasöre başkası da dosya koyabildiği için menü her açıldığında yenilenir.</summary>
+    public async Task RefreshFolder()
+    {
+        var app = App;
+        var found = await Task.Run(app.FindWorkspaces);
+        if (app != App) return;
+        found.RemoveAll(f => Recent.Any(r => string.Equals(r, f, StringComparison.OrdinalIgnoreCase)));
+        if (found.SequenceEqual(FolderWorkspaces)) return;
+        FolderWorkspaces.Clear();
+        foreach (var f in found) FolderWorkspaces.Add(f);
+    }
+
     public void OpenInitial(string? path)
     {
+        _ = RefreshFolder();
         path ??= Recent.FirstOrDefault();
         if (path != null && File.Exists(path)) _ = Load(path);
     }
@@ -150,15 +168,17 @@ public sealed partial class MainViewModel : ObservableObject
     async Task NewWorkspace()
     {
         if (await Dialogs.NewWorkspace() is not { } a) return;
-        if (await Dialogs.PickSave(L.T("Workspace'i kaydet"), a.name, Workspace.Extension) is not { } path) return;
-        new Workspace { Name = a.name, Engine = a.engine }.Save(path);
+        var path = App.PathFor(a.name) ?? await Dialogs.PickSave(L.T("Workspace'i kaydet"), a.name, Workspace.Extension, App.WorkspaceFolder);
+        if (path == null) return;
+        try { new Workspace { Name = a.name, Engine = a.engine }.Save(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Dialogs.Message(L.T("Workspace'i kaydet"), L.F($"Workspace kaydedilemedi: {e.Message}")); return; }
         await Load(path);
     }
 
     [RelayCommand]
     async Task OpenWorkspace()
     {
-        if (await Dialogs.PickOpen(L.T("Workspace aç")) is { } path) await Load(path);
+        if (await Dialogs.PickOpen(L.T("Workspace aç"), folder: App.WorkspaceFolder) is { } path) await Load(path);
     }
 
     [RelayCommand] Task OpenRecent(string path) => Load(path);
@@ -187,6 +207,7 @@ public sealed partial class MainViewModel : ObservableObject
         while (Recent.Count > 8) Recent.RemoveAt(8);
         Directory.CreateDirectory(AppPaths.Root);
         File.WriteAllText(SettingsFile, JsonSerializer.Serialize(Recent));
+        _ = RefreshFolder();
         OnPropertyChanged(nameof(SelectedTab));
         Status = L.F($"{w.Name} açıldı");
     }

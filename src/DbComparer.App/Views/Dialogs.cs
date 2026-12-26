@@ -121,13 +121,16 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         return w;
     }
 
-    public Task<SettingsAnswer?> Settings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test) => CreateSettings(ai, hasKey, test).ShowDialog<SettingsAnswer?>(owner);
+    public Task<SettingsAnswer?> Settings(AppSettings app, AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test) => CreateSettings(app, ai, hasKey, test).ShowDialog<SettingsAnswer?>(owner);
 
-    public static Window CreateSettings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test)
+    public static Window CreateSettings(AppSettings app, AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test)
     {
         static TextBlock Section(string s) => new() { Text = s, FontSize = 15, FontWeight = FontWeight.SemiBold };
         static TextBlock Note(string s) { var t = new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) }; t.Classes.Add("muted"); return t; }
         var language = new ComboBox { ItemsSource = new[] { "Türkçe", "English" }, SelectedIndex = L.IsEnglish ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var folder = new TextBox { Text = app.WorkspaceFolder, PlaceholderText = L.T("Her seferinde sorulsun") };
+        var pick = new Button { Content = L.T("Seç…"), Margin = new Thickness(8, 0, 0, 0) };
+        DockPanel.SetDock(pick, Dock.Right);
         var url = new TextBox { Text = ai.Url, PlaceholderText = "http://llm-sunucu:8000/v1" };
         var model = new TextBox { Text = ai.Model, PlaceholderText = L.T("Bağlantıyı deneyince modeller listelenir") };
         var key = new TextBox { PasswordChar = '•', PlaceholderText = hasKey ? L.T("Değiştirmek için yaz") : L.T("Sunucu istemiyorsa boş bırak") };
@@ -140,14 +143,24 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         head.Margin = new Thickness(0, 22, 0, 0);
         var w = Make(L.T("Ayarlar"), Stack(
             Section(L.T("Genel")), Label(L.T("Dil")), language,
+            Label(L.T("Workspace klasörü")), new DockPanel { Children = { pick, folder } },
+            Note(L.T("Yeni workspace'ler buraya kaydedilir, dosya açma penceresi burada başlar ve klasördekiler menüde listelenir. Var olan dosyalar taşınmaz.")),
             head, Note(L.T("Adres girersen hatalar açıklanır, aktarımdan önce yapılacak işin özeti çıkarılır. OpenAI uyumlu her sunucu olur. Tablo ve kolon adları, yapısal SQL ve hata metni bu adrese gönderilir; satır değerleri ayıklanır.")),
             Label(L.T("Adres")), url, Label("Model"), model, models, Label(L.T("API anahtarı")), key,
             Note(L.T("Anahtar Windows hesabınla şifrelenir, workspace dosyasına yazılmaz. Yapay zekâyı kapatmak için adresi boşalt.")),
             trust, info, Buttons(tst, no, ok)), 500);
 
+        pick.Click += async (_, _) =>
+        {
+            var start = string.IsNullOrWhiteSpace(folder.Text) ? null : await w.StorageProvider.TryGetFolderFromPathAsync(folder.Text.Trim());
+            if ((await w.StorageProvider.OpenFolderPickerAsync(new() { Title = L.T("Workspace klasörü"), SuggestedStartLocation = start })).FirstOrDefault()?.TryGetLocalPath() is { } f) folder.Text = f;
+        };
+        string? Folder() => string.IsNullOrWhiteSpace(folder.Text) ? null : Path.TrimEndingDirectorySeparator(folder.Text.Trim().Trim('"'));
+
         bool Off() => string.IsNullOrWhiteSpace(url.Text);
         var testing = false;
         var fields = new Fields();
+        fields.Add(folder, () => testing || Folder() is not { } f || Path.IsPathFullyQualified(f) && Directory.Exists(f) ? null : L.T("Bu klasör yok ya da ulaşılamıyor."));
         fields.Add(url, () => Off() && !testing || AiSettings.NormalizeUrl(url.Text) != null ? null : L.T("http:// ya da https:// ile başlayan bir adres yaz."));
         fields.Require(model, L.T("Model adını yaz ya da bağlantıyı deneyip seç."), () => !testing && !Off());
         AiSettings Read() => Off() ? new() : new() { Url = AiSettings.NormalizeUrl(url.Text)!, Model = model.Text?.Trim() ?? "", TrustServerCertificate = trust.IsChecked == true };
@@ -171,7 +184,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
             catch (Exception e) { info.Text = $"✗ {e.Message}"; }
             tst.IsEnabled = true;
         };
-        ok.Click += (_, _) => { if (fields.Check()) w.Close(new SettingsAnswer(language.SelectedIndex == 1 ? "en" : "tr", Read(), Key())); };
+        ok.Click += (_, _) => { if (fields.Check()) w.Close(new SettingsAnswer(language.SelectedIndex == 1 ? "en" : "tr", new() { WorkspaceFolder = Folder() }, Read(), Key())); };
         no.Click += (_, _) => w.Close(null);
         return w;
     }
@@ -362,13 +375,15 @@ public sealed class WindowDialogs(Window owner) : IDialogs
 
     static FilePickerFileType Type(string ext) => new(ext switch { ".sql" => "SQL", ".html" => "HTML", SchemaSnapshot.Extension => L.T("Şema anlık görüntüsü"), _ => "DbComparer workspace" }) { Patterns = [$"*{ext}"] };
 
-    public async Task<string?> PickOpen(string title, string extension = Workspace.Extension) =>
-        (await owner.StorageProvider.OpenFilePickerAsync(new() { Title = title, FileTypeFilter = [Type(extension)] })).FirstOrDefault()?.TryGetLocalPath();
+    async Task<IStorageFolder?> Start(string? folder) => folder == null ? null : await owner.StorageProvider.TryGetFolderFromPathAsync(folder);
 
-    public async Task<string?> PickSave(string title, string suggested, string extension) =>
+    public async Task<string?> PickOpen(string title, string extension = Workspace.Extension, string? folder = null) =>
+        (await owner.StorageProvider.OpenFilePickerAsync(new() { Title = title, SuggestedStartLocation = await Start(folder), FileTypeFilter = [Type(extension)] })).FirstOrDefault()?.TryGetLocalPath();
+
+    public async Task<string?> PickSave(string title, string suggested, string extension, string? folder = null) =>
         (await owner.StorageProvider.SaveFilePickerAsync(new()
         {
-            Title = title, SuggestedFileName = string.Join("_", suggested.Split(Path.GetInvalidFileNameChars())), DefaultExtension = extension.TrimStart('.'), FileTypeChoices = [Type(extension)],
+            Title = title, SuggestedStartLocation = await Start(folder), SuggestedFileName = string.Join("_", suggested.Split(Path.GetInvalidFileNameChars())), DefaultExtension = extension.TrimStart('.'), FileTypeChoices = [Type(extension)],
         }))?.TryGetLocalPath();
 
     public async Task OpenFile(string path)

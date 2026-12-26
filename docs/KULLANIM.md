@@ -117,7 +117,13 @@ Migration'ların bulunduğu proje klasörünü seç. API ya da Web projen ayrıy
 `CREATE INDEX CONCURRENTLY` gibi transaction içinde çalışamayan migration'ları `dotnet ef` ile uygula.
 
 ## 8. Ayarlar ve yapay zekâ
-Sağ alttaki **Ayarlar** düğmesinden dili ve isteğe bağlı yapay zekâ sunucusunu ayarlarsın. Şirket içindeki vLLM, Ollama, LM Studio ya da LiteLLM gibi OpenAI uyumlu her sunucu olur.
+Sağ alttaki **Ayarlar** düğmesinden dili, workspace klasörünü ve isteğe bağlı yapay zekâ sunucusunu ayarlarsın.
+
+### Workspace klasörü
+Bir klasör seçersen yeni workspace'ler sorulmadan oraya kaydedilir, **Dosya aç** orada başlar ve klasördeki workspace'ler (üç alt klasöre kadar) ilk ekranda ve sol üst menüde listelenir. Ortak bir ağ klasörü de olur. Var olan dosyalar taşınmaz; istersen kendin taşı, klasörde görünürler.
+
+### Yapay zekâ
+Şirket içindeki vLLM, Ollama, LM Studio ya da LiteLLM gibi OpenAI uyumlu her sunucu olur.
 
 1. **Adres:** ör. `http://llm-sunucu:8000/v1`. Yalnızca sunucuyu yazarsan `/v1` eklenir.
 2. **API anahtarı:** sunucu istemiyorsa boş bırak.
