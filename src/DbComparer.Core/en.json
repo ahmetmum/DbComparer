@@ -158,8 +158,6 @@
   "Ortamı düzenle": "Edit environment",
   "Ad": "Name",
   "Veritabanı": "Database",
-  "Port 1–65535 arasında olmalı.": "The port must be between 1 and 65535.",
-  "Ad, sunucu ve veritabanı zorunlu.": "Name, server and database are required.",
   "Bağlanıyor…": "Connecting…",
   "ör. Sipariş uygulaması": "e.g. Order application",
   "Devam": "Continue",
@@ -477,5 +475,14 @@
   "Karşılaştırılmadı: {0} ({1} TRIGGER)": "Not compared: {0} ({1} TRIGGER)",
   "Trigger kapalı; aktarılırsa açık oluşturulur: {0}": "Trigger is disabled; it is created enabled if transferred: {0}",
   "Karşılaştırılmadı: {0} ({1}, wrapped)": "Not compared: {0} ({1}, wrapped)",
-  "Karşılaştırılmadı: {0} (SYNONYM)": "Not compared: {0} (SYNONYM)"
+  "Karşılaştırılmadı: {0} (SYNONYM)": "Not compared: {0} (SYNONYM)",
+  "Zorunlu": "Required",
+  "Ortam adını yaz.": "Type the environment name.",
+  "Ortam adı aynı değil.": "The environment name does not match.",
+  "Ortama bir ad ver.": "Give the environment a name.",
+  "Sunucu adını ya da IP adresini yaz.": "Enter the server name or IP address.",
+  "Servis adını yaz.": "Enter the service name.",
+  "Veritabanı adını yaz.": "Enter the database name.",
+  "Kullanıcı adını yaz.": "Enter the user name.",
+  "Workspace'e bir ad ver.": "Give the workspace a name."
 }

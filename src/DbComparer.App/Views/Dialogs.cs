@@ -23,6 +23,34 @@ public sealed class WindowDialogs(Window owner) : IDialogs
     };
 
     static TextBlock Label(string s) => new() { Text = s, FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 4) };
+    static TextBlock Required(string s) { var l = Label(s + " *"); ToolTip.SetTip(l, L.T("Zorunlu")); return l; }
+
+    /// <summary>Hatayı kutunun altında gösterir. İlk denemeye kadar susar, sonra yazdıkça güncellenir.</summary>
+    sealed class Fields
+    {
+        readonly List<(TextBox box, Func<string?> check)> _all = [];
+        public void Add(TextBox box, Func<string?> check)
+        {
+            _all.Add((box, check));
+            box.TextChanged += (_, _) => { if (DataValidationErrors.GetHasErrors(box)) Show(box, check()); };
+        }
+        public void Require(TextBox box, string message, Func<bool>? when = null) => Add(box, () => when?.Invoke() != false && string.IsNullOrWhiteSpace(box.Text) ? message : null);
+
+        public bool Check()
+        {
+            TextBox? first = null;
+            foreach (var (box, check) in _all)
+                if (Show(box, check())) first ??= box;
+            first?.Focus();
+            return first == null;
+        }
+        static bool Show(TextBox box, string? error)
+        {
+            if (error == null) DataValidationErrors.ClearErrors(box); else DataValidationErrors.SetErrors(box, [error]);
+            return error != null;
+        }
+    }
+
     static SelectableTextBlock Body(string s) => new() { Text = s, FontSize = 13, LineHeight = 20, TextWrapping = TextWrapping.Wrap };
     static StackPanel Buttons(params Control[] b)
     {
@@ -65,13 +93,14 @@ public sealed class WindowDialogs(Window owner) : IDialogs
     public Task<bool> ConfirmProduction(string environment, string text)
     {
         var (yes, no) = (Accent(L.T("Prod'a uygula")), CancelButton());
-        yes.IsEnabled = false;
         var warn = new TextBlock { Text = L.T("Bu ortam PROD olarak işaretli."), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 8) };
         warn.Classes.Add("danger");
         var box = new TextBox { PlaceholderText = environment };
-        box.TextChanged += (_, _) => yes.IsEnabled = box.Text == environment;
-        var w = Make(L.T("Prod onayı"), Stack(warn, Body(text), Label(L.F($"Onaylamak için ortam adını yaz: {environment}")), box, Buttons(no, yes)));
-        yes.Click += (_, _) => w.Close(true);
+        var fields = new Fields();
+        fields.Add(box, () => box.Text == environment ? null : string.IsNullOrWhiteSpace(box.Text) ? L.T("Ortam adını yaz.") : L.T("Ortam adı aynı değil."));
+        var w = Make(L.T("Prod onayı"), Stack(warn, Body(text), Required(L.F($"Onaylamak için ortam adını yaz: {environment}")), box, Buttons(no, yes)));
+        yes.Click += (_, _) => { if (fields.Check()) w.Close(true); };
+        w.Opened += (_, _) => box.Focus();
         no.Click += (_, _) => w.Close(false);
         return w.ShowDialog<bool>(owner);
     }
@@ -93,7 +122,10 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         return w.ShowDialog<PasswordAnswer?>(owner);
     }
 
-    public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test)
+    public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test) =>
+        CreateEnvironment(env, engine, isNew, test).ShowDialog<EnvironmentAnswer?>(owner);
+
+    public static Window CreateEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test)
     {
         var ms = engine == DbEngine.SqlServer;
         var name = new TextBox { Text = env.Name };
@@ -108,7 +140,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         var user = new TextBox { Text = env.User };
         var pass = new TextBox { PasswordChar = '•', PlaceholderText = isNew ? L.T("Boş bırakırsan bağlanırken sorulur") : L.T("Değiştirmek için yaz") };
         var remember = Remember(false);
-        var login = Stack(Label(L.T("Kullanıcı")), user, Label(L.T("Parola")), pass, remember);
+        var login = Stack(Required(L.T("Kullanıcı")), user, Label(L.T("Parola")), pass, remember);
         login.IsVisible = !(ms && env.UseWindowsAuth);
         win.IsCheckedChanged += (_, _) => login.IsVisible = win.IsChecked != true;
         var enc = new CheckBox { Content = L.T("Bağlantıyı şifrele (TLS)"), IsChecked = env.Encrypt };
@@ -118,22 +150,24 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         var hostRow = new Grid { ColumnDefinitions = new("*,8,90") };
         var portBox = Stack(Label("Port"), port);
         Grid.SetColumn(portBox, 2);
-        hostRow.Children.AddRange([Stack(Label(L.T("Sunucu")), host), portBox]);
+        hostRow.Children.AddRange([Stack(Required(L.T("Sunucu")), host), portBox]);
         var (tst, ok, no) = (new Button { Content = L.T("Bağlantıyı dene") }, Accent(L.T("Kaydet")), CancelButton());
-        var w = Make(isNew ? L.T("Ortam ekle") : L.T("Ortamı düzenle"), Stack(Label(L.T("Ad")), name, hostRow, Label(ora ? L.T("Servis adı") : L.T("Veritabanı")), db, win, login, schemaBox, enc, trust, prod, info, Buttons(tst, no, ok)));
+        var w = Make(isNew ? L.T("Ortam ekle") : L.T("Ortamı düzenle"), Stack(Required(L.T("Ad")), name, hostRow, Required(ora ? L.T("Servis adı") : L.T("Veritabanı")), db, win, login, schemaBox, enc, trust, prod, info, Buttons(tst, no, ok)));
+
+        var fields = new Fields();
+        fields.Require(name, L.T("Ortama bir ad ver."));
+        fields.Require(host, L.T("Sunucu adını ya da IP adresini yaz."));
+        fields.Add(port, () => string.IsNullOrWhiteSpace(port.Text) || int.TryParse(port.Text, out var n) && n is >= 1 and <= 65535 ? null : "1–65535");
+        fields.Require(db, ora ? L.T("Servis adını yaz.") : L.T("Veritabanı adını yaz."));
+        fields.Require(user, L.T("Kullanıcı adını yaz."), () => login.IsVisible);
 
         EnvironmentConfig? Read()
         {
-            int? p = null;
-            if (!string.IsNullOrWhiteSpace(port.Text))
-            {
-                if (!int.TryParse(port.Text, out var n) || n is < 1 or > 65535) { info.Text = L.T("Port 1–65535 arasında olmalı."); return null; }
-                p = n;
-            }
-            if (string.IsNullOrWhiteSpace(name.Text) || string.IsNullOrWhiteSpace(host.Text) || string.IsNullOrWhiteSpace(db.Text)) { info.Text = L.T("Ad, sunucu ve veritabanı zorunlu."); return null; }
+            if (!fields.Check()) { info.Text = ""; return null; }
+            int? p = string.IsNullOrWhiteSpace(port.Text) ? null : int.Parse(port.Text);
             return new()
             {
-                Id = env.Id, Name = name.Text.Trim(), Host = host.Text.Trim(), Port = p, Database = db.Text.Trim(), User = user.Text?.Trim() ?? "", Schema = ora && !string.IsNullOrWhiteSpace(schema.Text) ? schema.Text.Trim() : null,
+                Id = env.Id, Name = name.Text!.Trim(), Host = host.Text!.Trim(), Port = p, Database = db.Text!.Trim(), User = user.Text?.Trim() ?? "", Schema = ora && !string.IsNullOrWhiteSpace(schema.Text) ? schema.Text.Trim() : null,
                 UseWindowsAuth = ms && win.IsChecked == true, Encrypt = enc.IsChecked == true, TrustServerCertificate = trust.IsChecked == true, IsProduction = prod.IsChecked == true,
             };
         }
@@ -148,7 +182,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         };
         ok.Click += (_, _) => { if (Read() is { } c) w.Close(new EnvironmentAnswer(c, Password(), remember.IsChecked == true)); };
         no.Click += (_, _) => w.Close(null);
-        return w.ShowDialog<EnvironmentAnswer?>(owner);
+        return w;
     }
 
     public async Task<(string name, DbEngine engine)?> NewWorkspace()
@@ -170,8 +204,10 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         var (ok, no) = (Accent(L.T("Devam")), CancelButton());
         var note = new TextBlock { Text = L.T("Dosya ekiple paylaşılabilir; parolalar içine yazılmaz."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
         note.Classes.Add("muted");
-        var w = Make(L.T("Yeni workspace"), Stack(Label(L.T("Ad")), name, Label(L.T("Veritabanı motoru (tüm ortamlar için)")), engine, note, Buttons(no, ok)));
-        ok.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(name.Text)) w.Close(true); };
+        var w = Make(L.T("Yeni workspace"), Stack(Required(L.T("Ad")), name, Label(L.T("Veritabanı motoru (tüm ortamlar için)")), engine, note, Buttons(no, ok)));
+        var fields = new Fields();
+        fields.Require(name, L.T("Workspace'e bir ad ver."));
+        ok.Click += (_, _) => { if (fields.Check()) w.Close(true); };
         no.Click += (_, _) => w.Close(false);
         w.Opened += (_, _) => name.Focus();
         return (w, () => (name.Text!.Trim(), (DbEngine)engine.SelectedItem!));
@@ -241,10 +277,13 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         var (ok, remove, no) = (Accent(exists ? L.T("Güncelle##schedule") : L.T("Zamanla")), new Button { Content = L.T("Zamanlamayı kaldır"), IsVisible = exists }, CancelButton());
         var w = Make(L.T("Zamanlanmış kontrol"), Stack(
             Body(L.F($"Tüm ortamların şeması {reference} ile karşılaştırılır; HTML rapor yazılır. Hiçbir ortamda değişiklik yapılmaz. Sonuç bir öncekinden farklıysa pencere açılır. Oturumun açıkken çalışır.")),
-            Label(L.T("Sıklık")), often, Label(L.T("Başlangıç saati (SS:dd)")), at, info, Buttons(remove, no, ok)));
+            Label(L.T("Sıklık")), often, Required(L.T("Başlangıç saati (SS:dd)")), at, info, Buttons(remove, no, ok)));
+        TimeOnly t = default;
+        var fields = new Fields();
+        fields.Add(at, () => TimeOnly.TryParseExact(at.Text?.Trim(), ["HH:mm", "H:mm"], null, System.Globalization.DateTimeStyles.None, out t) ? null : L.T("Saat 09:00 biçiminde olmalı."));
         ok.Click += (_, _) =>
         {
-            if (!TimeOnly.TryParseExact(at.Text?.Trim(), ["HH:mm", "H:mm"], null, System.Globalization.DateTimeStyles.None, out var t)) { info.Text = L.T("Saat 09:00 biçiminde olmalı."); return; }
+            if (!fields.Check()) return;
             w.Close(new ScheduleAnswer(new(t, often.SelectedIndex switch { 1 => 1, 2 => 4, _ => null })));
         };
         remove.Click += (_, _) => w.Close(new ScheduleAnswer(null));

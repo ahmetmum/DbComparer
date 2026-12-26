@@ -4,6 +4,8 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#B42318"/>
+          <Color x:Key="SystemErrorTextColor">#B42318</Color>
           <SolidColorBrush x:Key="DevBg" Color="#E3ECFF"/>
           <SolidColorBrush x:Key="KindTable" Color="#1B4FD0"/>
           <SolidColorBrush x:Key="KindView" Color="#0B6562"/>
@@ -63,6 +65,8 @@
           <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="SystemControlErrorTextForegroundBrush" Color="#FFA198"/>
+          <Color x:Key="SystemErrorTextColor">#FFA198</Color>
           <SolidColorBrush x:Key="DevBg" Color="#182747"/>
           <SolidColorBrush x:Key="KindTable" Color="#A9C3FF"/>
           <SolidColorBrush x:Key="KindView" Color="#7FDAD3"/>

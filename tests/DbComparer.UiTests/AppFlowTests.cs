@@ -272,6 +272,61 @@ public class AppFlowTests
     }
 
     [Fact]
+    public async Task Zorunlu_alanlar_bosken_uyarir()
+    {
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(() =>
+        {
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            static TextBox[] Boxes(Window w) => [.. w.GetVisualDescendants().OfType<TextBox>().Where(x => x.IsEffectivelyVisible)];
+            static string[] Errors(Window w) => [.. Boxes(w).Where(DataValidationErrors.GetHasErrors).Select(x => (string)DataValidationErrors.GetErrors(x)!.Single())];
+            static void Press(Window w, string text)
+            {
+                w.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == text).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var (n, _) = WindowDialogs.CreateNewWorkspace();
+            n.Show();
+            Assert.Empty(Errors(n)); // açılır açılmaz kızarmaz
+            Press(n, "Devam");
+            Assert.Equal(["Workspace'e bir ad ver."], Errors(n));
+            Assert.True(n.IsVisible && Boxes(n)[0].IsFocused);
+            Shot(n, "zorunlu-workspace");
+            Boxes(n)[0].Text = "Sipariş";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(Errors(n));
+            Press(n, "Devam");
+            Assert.False(n.IsVisible);
+
+            foreach (var e in Enum.GetValues<DbEngine>())
+            {
+                var tried = 0;
+                var w = WindowDialogs.CreateEnvironment(new() { Host = "" }, e, true, (_, _) => { tried++; return Task.FromResult("tamam"); });
+                w.Show();
+                Dispatcher.UIThread.RunJobs();
+                Boxes(w)[2].Text = "70000";
+                Press(w, "Bağlantıyı dene");
+                Assert.Equal(["Ortama bir ad ver.", "Sunucu adını ya da IP adresini yaz.", "1–65535", e == DbEngine.Oracle ? "Servis adını yaz." : "Veritabanı adını yaz.", "Kullanıcı adını yaz."], Errors(w));
+                Shot(w, "zorunlu-ortam-" + e);
+                if (e == DbEngine.SqlServer) // Windows oturumuyla kullanıcı adı gerekmez
+                {
+                    w.GetVisualDescendants().OfType<CheckBox>().First().IsChecked = true;
+                    Press(w, "Kaydet");
+                    Assert.Equal(4, Errors(w).Length);
+                }
+                foreach (var b in Boxes(w)) b.Text = "1";
+                Press(w, "Bağlantıyı dene");
+                Assert.Equal(1, tried);
+                Press(w, "Kaydet");
+                Assert.False(w.IsVisible);
+            }
+            return Task.FromResult(true);
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    [Fact]
     public async Task Ortamlar_akis_sirasinda_gosterilir()
     {
         var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
