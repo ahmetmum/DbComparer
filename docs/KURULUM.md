@@ -21,7 +21,7 @@ dotnet run --project src/DbComparer.App
 Windows dışında parola kalıcı saklanmaz, her oturumda sorulur.
 
 ## Ağ ve internet
-Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Gereken tek şey, bilgisayardan veritabanı sunucularına ağ erişimidir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306, Oracle 1521). Şirket ağındaki sunucular için VPN gerekebilir. İnternet yalnızca şunlarda gerekir:
+Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Tek istisna, Ayarlar'a kendin bir yapay zekâ adresi yazmandır; o zaman yalnızca o adrese bağlanır. Gereken tek şey, bilgisayardan veritabanı sunucularına ağ erişimidir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306, Oracle 1521). Şirket ağındaki sunucular için VPN gerekebilir. İnternet yalnızca şunlarda gerekir:
 - Kurulum dosyasını indirirken
 - Veritabanı buluttaysa (Azure SQL, RDS vb.)
 - EF projesinin NuGet paketleri bilgisayarda yoksa, ilk derlemede
@@ -61,6 +61,7 @@ dotnet tool install --global dotnet-ef
 |---|---|
 | Workspace | Senin seçtiğin klasördeki `.dbcmp` dosyası |
 | Dil, son açılanlar, pencere boyutu | `%APPDATA%\DbComparer` |
+| Yapay zekâ adresi ve modeli | `%APPDATA%\DbComparer\ai.json` (anahtar parolalarla birlikte şifreli) |
 | Saklanan parolalar | `%APPDATA%\DbComparer\secrets.json` (DPAPI ile şifreli) |
 | Geri alma dosyaları | `%APPDATA%\DbComparer\backups` |
 | Zamanlanmış kontrol raporları | `%APPDATA%\DbComparer\reports` |

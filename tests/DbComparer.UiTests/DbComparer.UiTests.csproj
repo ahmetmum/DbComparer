@@ -15,6 +15,7 @@
     <Compile Include="..\DbComparer.Tests\TestDb.cs" />
     <Compile Include="..\DbComparer.Tests\EfSampleProject.cs" />
     <Compile Include="..\DbComparer.Tests\FlywaySample.cs" />
+    <Compile Include="..\DbComparer.Tests\FakeLlm.cs" />
     <None Include="..\DbComparer.Tests\Sql\*.sql" LinkBase="Sql" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\..\src\DbComparer.App\DbComparer.App.csproj" />
   </ItemGroup>

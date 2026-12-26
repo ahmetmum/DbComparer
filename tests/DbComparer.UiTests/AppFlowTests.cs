@@ -1,3 +1,4 @@
+using DbComparer.Core.Ai;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -27,12 +28,16 @@ sealed class FakeDialogs : IDialogs
     public int ProductionAsked;
     public Action<string, DeployScript, string, bool>? OnPreview;
     public Task Message(string title, string text) { Messages.Add($"{title}: {text}"); return Task.CompletedTask; }
+    public AiText? Summary, Explain;
+    public Func<Func<AiSettings, string?, Task<List<string>>>, Task<SettingsAnswer?>>? OnSettings;
+    public Task Error(string text, AiText? explain) { Explain = explain; return Message("Hata", text); }
+    public Task<SettingsAnswer?> Settings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test) => OnSettings?.Invoke(test) ?? Task.FromResult<SettingsAnswer?>(null);
     public Task<bool> Confirm(string title, string text, string ok) => Task.FromResult(true);
     public Task<bool> ConfirmProduction(string environment, string text) { ProductionAsked++; return Task.FromResult(false); }
     public Task<PasswordAnswer?> AskPassword(EnvironmentConfig env) => Task.FromResult<PasswordAnswer?>(new("x", false));
-    public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test) => Task.FromResult<EnvironmentAnswer?>(null);
+    public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<TestResult>> test) => Task.FromResult<EnvironmentAnswer?>(null);
     public Task<(string name, DbEngine engine)?> NewWorkspace() => Task.FromResult<(string, DbEngine)?>(null);
-    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true) { OnPreview?.Invoke(title, script, target, isProduction); return Task.FromResult(true); }
+    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true, AiText? summary = null) { Summary = summary; OnPreview?.Invoke(title, script, target, isProduction); return Task.FromResult(true); }
     public Task<string?> PickOpen(string title, string extension = Workspace.Extension) => Task.FromResult<string?>(null);
     public Task<string?> PickSave(string title, string suggested, string extension) => Task.FromResult(SaveTo?.Invoke(extension));
     public Task<string?> PickFolder(string title) => Task.FromResult<string?>(null);
@@ -311,6 +316,92 @@ public class AppFlowTests
     }
 
     [Fact]
+    public async Task Yapay_zeka_ayari_hata_ve_ozet()
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        using var llm = new FakeLlm();
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(async () =>
+        {
+            async Task Until(Func<bool> ok) { for (var i = 0; i < 200 && !ok(); i++) { await Task.Delay(25); Dispatcher.UIThread.RunJobs(); } Assert.True(ok()); }
+            static T Find<T>(Window w, Func<T, bool> match) where T : Control => w.GetVisualDescendants().OfType<T>().First(match);
+            static void Click(Window w, string text) => Find<Button>(w, b => Equals(b.Content, text)).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            static bool Shows(Window w, string text) => w.GetVisualDescendants().OfType<TextBlock>().Any(t => t.IsEffectivelyVisible && t.Text?.Contains(text) == true);
+
+            var d = new FakeDialogs();
+            var vm = new MainViewModel(d);
+            // Ayar yokken hiçbir şey sorulmaz.
+            await vm.Run("iş", _ => throw new InvalidOperationException("bozuk"));
+            Assert.Null(d.Explain);
+
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            d.OnSettings = async test =>
+            {
+                var w = WindowDialogs.CreateSettings(new(), false, test);
+                w.Show();
+                Dispatcher.UIThread.RunJobs();
+                var boxes = w.GetVisualDescendants().OfType<TextBox>().Where(b => b.TemplatedParent == null).ToList();
+                boxes[0].Text = "llm-sunucu";
+                Click(w, "Kaydet");
+                Assert.True(w.IsVisible && DataValidationErrors.GetHasErrors(boxes[0]) && DataValidationErrors.GetHasErrors(boxes[1]));
+                (boxes[0].Text, boxes[2].Text) = (llm.Url, "gizli-anahtar");
+                Click(w, "Bağlantıyı dene");
+                await Until(() => Shows(w, "2 model var"));
+                Find<ComboBox>(w, c => c.ItemsSource is List<string>).SelectedIndex = 1;
+                Assert.Equal("qwen3-32b", boxes[1].Text);
+                Dispatcher.UIThread.RunJobs();
+                Shot(w, "ayarlar");
+                w.Close();
+                return new("tr", new() { Url = AiSettings.NormalizeUrl(llm.Url)!, Model = "qwen3-32b" }, "gizli-anahtar");
+            };
+            await vm.OpenSettings();
+            Assert.DoesNotContain(Directory.GetFiles(home), f => File.ReadAllText(f).Contains("gizli-anahtar")); // anahtar açık yazılmaz
+            Assert.True(new MainViewModel(d).Ai.IsConfigured); // yeniden açılışta hatırlanır
+
+            llm.Reply = _ => (200, FakeLlm.Answer("Sunucuya ulaşılamıyor; adres ya da port yanlış olabilir.\n1. Sunucunun açık olduğunu denetle.\n2. Ortam ayarındaki portu kontrol et.\n3. Güvenlik duvarında bu porta izin ver."));
+            await vm.Run("Ortamlar okunuyor…", _ => throw new InvalidOperationException("Failed to connect to 10.0.0.5:5432"));
+            var error = WindowDialogs.CreateError("Failed to connect to 10.0.0.5:5432", d.Explain);
+            error.Show();
+            await Until(() => Shows(error, "Güvenlik duvarında"));
+            Shot(error, "ai-hata");
+            error.Close();
+            Assert.Equal("Bearer gizli-anahtar", llm.Requests[^1].auth);
+            Assert.Contains("10.0.0.5", llm.Requests[^1].body);
+
+            llm.Reply = _ => (200, FakeLlm.Answer("orders tablosuna status kolonu eklenecek; var olan satırlar 'yeni' değerini alır.\nold_logs tablosu içindeki satırlarla birlikte silinecek.\nÖnce old_logs için yedek alındığını kontrol et."));
+            var target = new EnvironmentVm(new() { Name = "Test", Host = "x" }, DbEngine.PostgreSql);
+            var script = new DeployScript(DbEngine.PostgreSql, [new("ALTER TABLE public.orders ADD COLUMN status varchar(20) NOT NULL DEFAULT 'yeni'"), new("DROP TABLE public.old_logs")], ["old_logs tablosu silinecek"]);
+            await vm.Deploy("Şema aktarımı", script, "Dev", target, new(DbEngine.PostgreSql, "Host=localhost;Port=1;Timeout=1"), _ => throw new InvalidOperationException("dur"));
+            var owner = new Window();
+            owner.Show();
+            var preview = new WindowDialogs(owner).CreatePreview("Şema aktarımı: Dev → Test", script, "Test", false, true, d.Summary);
+            preview.Show();
+            await Until(() => Shows(preview, "yedek alındığını"));
+            Shot(preview, "ai-ozet");
+            preview.Close();
+
+            // Yapay zekâ çökse de önizleme çalışır.
+            llm.Reply = _ => (500, """{"error":{"message":"bellek doldu"}}""");
+            preview = new WindowDialogs(owner).CreatePreview("x", script, "Test", false, true, d.Summary);
+            preview.Show();
+            await Until(() => Shows(preview, "bellek doldu"));
+            Assert.True(Find<Button>(preview, b => b.Content is string t && t.Contains("uygula")).IsEffectivelyEnabled);
+            preview.Close();
+            owner.Close();
+
+            d.OnSettings = _ => Task.FromResult<SettingsAnswer?>(new("tr", new(), null));
+            await vm.OpenSettings();
+            Assert.Equal("{}", File.ReadAllText(Path.Combine(home, "secrets.json"))); // adres boşalınca anahtar da silinir
+            await vm.Run("iş", _ => throw new InvalidOperationException("bozuk"));
+            Assert.Null(d.Explain);
+            return true;
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [Fact]
     public async Task Pencere_kapatildigi_boyutta_acilir()
     {
         var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
@@ -414,7 +505,7 @@ public class AppFlowTests
             foreach (var e in Enum.GetValues<DbEngine>())
             {
                 var tried = 0;
-                var w = WindowDialogs.CreateEnvironment(new() { Host = "" }, e, true, (_, _) => { tried++; return Task.FromResult("tamam"); });
+                var w = WindowDialogs.CreateEnvironment(new() { Host = "" }, e, true, (_, _) => { tried++; return Task.FromResult(new TestResult("tamam")); });
                 w.Show();
                 Dispatcher.UIThread.RunJobs();
                 Boxes(w)[2].Text = "70000";

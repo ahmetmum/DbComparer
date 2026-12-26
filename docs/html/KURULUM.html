@@ -30,7 +30,7 @@ dotnet run --project src/DbComparer.App
 </code></pre>
 <p>Windows dışında parola kalıcı saklanmaz, her oturumda sorulur.</p>
 <h2 id="ag-ve-internet">Ağ ve internet</h2>
-<p>Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Gereken tek şey, bilgisayardan veritabanı sunucularına ağ erişimidir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306, Oracle 1521). Şirket ağındaki sunucular için VPN gerekebilir. İnternet yalnızca şunlarda gerekir:</p>
+<p>Uygulama internet istemez; güncelleme denetlemez, veri göndermez. Tek istisna, Ayarlar'a kendin bir yapay zekâ adresi yazmandır; o zaman yalnızca o adrese bağlanır. Gereken tek şey, bilgisayardan veritabanı sunucularına ağ erişimidir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306, Oracle 1521). Şirket ağındaki sunucular için VPN gerekebilir. İnternet yalnızca şunlarda gerekir:</p>
 <ul>
 <li>Kurulum dosyasını indirirken</li>
 <li>Veritabanı buluttaysa (Azure SQL, RDS vb.)</li>
@@ -145,6 +145,10 @@ dotnet run --project src/DbComparer.App
 <tr>
 <td>Dil, son açılanlar, pencere boyutu</td>
 <td><code>%APPDATA%\DbComparer</code></td>
+</tr>
+<tr>
+<td>Yapay zekâ adresi ve modeli</td>
+<td><code>%APPDATA%\DbComparer\ai.json</code> (anahtar parolalarla birlikte şifreli)</td>
 </tr>
 <tr>
 <td>Saklanan parolalar</td>

@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using DbComparer.App.ViewModels;
+using DbComparer.Core.Ai;
 using DbComparer.Core.Deploy;
 using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
@@ -81,6 +82,100 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         await w.ShowDialog(owner);
     }
 
+    /// <summary>Yapay zekâ metni pencere açıldıktan sonra gelir; pencere kapanınca istek bırakılır. Gelmezse asıl iş etkilenmez.</summary>
+    static Border AiCard(string heading, Window w, AiText? ask, double maxHeight)
+    {
+        var text = Body("");
+        var title = new TextBlock { Text = heading, FontSize = 12, FontWeight = FontWeight.SemiBold };
+        var note = new TextBlock { Text = L.T("Yapay zekâ üretti; hatalı olabilir."), FontSize = 11 };
+        note.Classes.Add("muted");
+        var stack = Stack(title, new ScrollViewer { MaxHeight = maxHeight, Content = text }, note);
+        stack.Spacing = 5;
+        var card = new Border { Padding = new Thickness(14, 10), Child = stack, IsVisible = ask != null };
+        card.Classes.Add("card");
+        var cts = new CancellationTokenSource();
+        w.Closed += (_, _) => cts.Cancel();
+        card.Tag = (Func<AiText, Task>)(async a =>
+        {
+            (card.IsVisible, note.IsVisible, text.Text) = (true, false, L.T("Hazırlanıyor…"));
+            try { text.Text = await a(cts.Token); note.IsVisible = true; }
+            catch (Exception) when (cts.IsCancellationRequested) { }
+            catch (Exception e) { text.Text = L.F($"Yapay zekâ yanıt veremedi: {e.Message}"); }
+        });
+        if (ask != null) w.Opened += (_, _) => _ = ((Func<AiText, Task>)card.Tag)(ask);
+        return card;
+    }
+
+    public Task Error(string text, AiText? explain) => CreateError(text, explain).ShowDialog(owner);
+
+    public static Window CreateError(string text, AiText? explain)
+    {
+        var ok = Accent(L.T("Tamam"));
+        ok.IsCancel = true;
+        var body = Stack(new ScrollViewer { MaxHeight = 300, Content = Body(text) });
+        var w = Make(L.T("Hata"), Stack(body, Buttons(ok)), 560);
+        var card = AiCard(L.T("Olası neden ve çözüm"), w, explain, 260);
+        card.Margin = new Thickness(0, 14, 0, 0);
+        body.Children.Add(card);
+        ok.Click += (_, _) => w.Close();
+        return w;
+    }
+
+    public Task<SettingsAnswer?> Settings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test) => CreateSettings(ai, hasKey, test).ShowDialog<SettingsAnswer?>(owner);
+
+    public static Window CreateSettings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test)
+    {
+        static TextBlock Section(string s) => new() { Text = s, FontSize = 15, FontWeight = FontWeight.SemiBold };
+        static TextBlock Note(string s) { var t = new TextBlock { Text = s, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) }; t.Classes.Add("muted"); return t; }
+        var language = new ComboBox { ItemsSource = new[] { "Türkçe", "English" }, SelectedIndex = L.IsEnglish ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var url = new TextBox { Text = ai.Url, PlaceholderText = "http://llm-sunucu:8000/v1" };
+        var model = new TextBox { Text = ai.Model, PlaceholderText = L.T("Bağlantıyı deneyince modeller listelenir") };
+        var key = new TextBox { PasswordChar = '•', PlaceholderText = hasKey ? L.T("Değiştirmek için yaz") : L.T("Sunucu istemiyorsa boş bırak") };
+        var trust = new CheckBox { Content = L.T("Sunucu sertifikasını doğrulama"), IsChecked = ai.TrustServerCertificate, Margin = new Thickness(0, 6, 0, 0) };
+        var info = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MaxHeight = 160 };
+        var models = new ComboBox { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = L.T("Sunucudaki modeller"), Margin = new Thickness(0, 6, 0, 0) };
+        models.SelectionChanged += (_, _) => { if (models.SelectedItem is string m) model.Text = m; };
+        var (tst, ok, no) = (new Button { Content = L.T("Bağlantıyı dene") }, Accent(L.T("Kaydet")), CancelButton());
+        var head = Section(L.T("Yapay zekâ (isteğe bağlı)"));
+        head.Margin = new Thickness(0, 22, 0, 0);
+        var w = Make(L.T("Ayarlar"), Stack(
+            Section(L.T("Genel")), Label(L.T("Dil")), language,
+            head, Note(L.T("Adres girersen hatalar açıklanır, aktarımdan önce yapılacak işin özeti çıkarılır. OpenAI uyumlu her sunucu olur. Tablo ve kolon adları, yapısal SQL ve hata metni bu adrese gönderilir; satır değerleri ayıklanır.")),
+            Label(L.T("Adres")), url, Label("Model"), model, models, Label(L.T("API anahtarı")), key,
+            Note(L.T("Anahtar Windows hesabınla şifrelenir, workspace dosyasına yazılmaz. Yapay zekâyı kapatmak için adresi boşalt.")),
+            trust, info, Buttons(tst, no, ok)), 500);
+
+        bool Off() => string.IsNullOrWhiteSpace(url.Text);
+        var testing = false;
+        var fields = new Fields();
+        fields.Add(url, () => Off() && !testing || AiSettings.NormalizeUrl(url.Text) != null ? null : L.T("http:// ya da https:// ile başlayan bir adres yaz."));
+        fields.Require(model, L.T("Model adını yaz ya da bağlantıyı deneyip seç."), () => !testing && !Off());
+        AiSettings Read() => Off() ? new() : new() { Url = AiSettings.NormalizeUrl(url.Text)!, Model = model.Text?.Trim() ?? "", TrustServerCertificate = trust.IsChecked == true };
+        string? Key() => string.IsNullOrWhiteSpace(key.Text) ? null : key.Text.Trim();
+        tst.Click += async (_, _) =>
+        {
+            testing = true;
+            var valid = fields.Check();
+            testing = false;
+            if (!valid) { info.Text = ""; return; }
+            tst.IsEnabled = false;
+            info.Text = L.T("Bağlanıyor…");
+            try
+            {
+                var found = await test(Read(), Key());
+                (models.ItemsSource, models.IsVisible) = (found, found.Count > 1);
+                if (string.IsNullOrWhiteSpace(model.Text) && found.Count == 1) model.Text = found[0];
+                var known = found.Count == 0 || string.IsNullOrWhiteSpace(model.Text) || found.Contains(model.Text.Trim());
+                info.Text = !known ? L.F($"Bağlandı, ama '{model.Text}' modeli sunucuda yok.") : found.Count == 0 ? L.T("✓ Bağlandı; sunucu model listesi vermedi.") : L.F($"✓ Bağlandı; {found.Count} model var.");
+            }
+            catch (Exception e) { info.Text = $"✗ {e.Message}"; }
+            tst.IsEnabled = true;
+        };
+        ok.Click += (_, _) => { if (fields.Check()) w.Close(new SettingsAnswer(language.SelectedIndex == 1 ? "en" : "tr", Read(), Key())); };
+        no.Click += (_, _) => w.Close(null);
+        return w;
+    }
+
     public Task<bool> Confirm(string title, string text, string ok)
     {
         var (yes, no) = (Accent(ok), CancelButton());
@@ -122,10 +217,10 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         return w.ShowDialog<PasswordAnswer?>(owner);
     }
 
-    public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test) =>
+    public Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<TestResult>> test) =>
         CreateEnvironment(env, engine, isNew, test).ShowDialog<EnvironmentAnswer?>(owner);
 
-    public static Window CreateEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test)
+    public static Window CreateEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<TestResult>> test)
     {
         var ms = engine == DbEngine.SqlServer;
         var name = new TextBox { Text = env.Name };
@@ -152,7 +247,11 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         Grid.SetColumn(portBox, 2);
         hostRow.Children.AddRange([Stack(Required(L.T("Sunucu")), host), portBox]);
         var (tst, ok, no) = (new Button { Content = L.T("Bağlantıyı dene") }, Accent(L.T("Kaydet")), CancelButton());
-        var w = Make(isNew ? L.T("Ortam ekle") : L.T("Ortamı düzenle"), Stack(Required(L.T("Ad")), name, hostRow, Required(ora ? L.T("Servis adı") : L.T("Veritabanı")), db, win, login, schemaBox, enc, trust, prod, info, Buttons(tst, no, ok)));
+        var body = Stack(Required(L.T("Ad")), name, hostRow, Required(ora ? L.T("Servis adı") : L.T("Veritabanı")), db, win, login, schemaBox, enc, trust, prod, info);
+        var w = Make(isNew ? L.T("Ortam ekle") : L.T("Ortamı düzenle"), Stack(body, Buttons(tst, no, ok)));
+        var help = AiCard(L.T("Olası neden ve çözüm"), w, null, 150);
+        help.Margin = new Thickness(0, 8, 0, 0);
+        body.Children.Add(help);
 
         var fields = new Fields();
         fields.Require(name, L.T("Ortama bir ad ver."));
@@ -177,8 +276,11 @@ public sealed class WindowDialogs(Window owner) : IDialogs
             if (Read() is not { } c) return;
             tst.IsEnabled = false;
             info.Text = L.T("Bağlanıyor…");
-            info.Text = await test(c, Password());
+            help.IsVisible = false;
+            var r = await test(c, Password());
+            info.Text = r.Text;
             tst.IsEnabled = true;
+            if (r.Explain != null) await ((Func<AiText, Task>)help.Tag!)(r.Explain);
         };
         ok.Click += (_, _) => { if (Read() is { } c) w.Close(new EnvironmentAnswer(c, Password(), remember.IsChecked == true)); };
         no.Click += (_, _) => w.Close(null);
@@ -213,10 +315,10 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         return (w, () => (name.Text!.Trim(), (DbEngine)engine.SelectedItem!));
     }
 
-    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true) =>
-        CreatePreview(title, script, target, isProduction, canApply).ShowDialog<bool>(owner);
+    public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true, AiText? summary = null) =>
+        CreatePreview(title, script, target, isProduction, canApply, summary).ShowDialog<bool>(owner);
 
-    public Window CreatePreview(string title, DeployScript script, string target, bool isProduction, bool canApply = true)
+    public Window CreatePreview(string title, DeployScript script, string target, bool isProduction, bool canApply = true, AiText? summary = null)
     {
         var sql = new TextBox
         {
@@ -240,6 +342,13 @@ public sealed class WindowDialogs(Window owner) : IDialogs
             Title = title, Width = 1000, Height = 700, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = new DockPanel { Margin = new Thickness(24, 20), Children = { top, bottom, sql } },
         });
+        if (summary != null)
+        {
+            var card = AiCard(L.T("Yapılacak işin özeti"), w, summary, 150);
+            card.Margin = new Thickness(0, 0, 0, 12);
+            DockPanel.SetDock(card, Dock.Top);
+            ((DockPanel)w.Content!).Children.Insert(0, card);
+        }
         save.Click += async (_, _) =>
         {
             if (await PickSave(L.T("Script'i kaydet"), $"{DateTime.Now:yyyyMMdd-HHmm}_{target}", ".sql") is not { } path) return;

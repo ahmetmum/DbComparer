@@ -19,7 +19,7 @@
               <StackPanel Width="330" Spacing="2">
                 <Button Classes="quiet" Content="{v:T 'Yeni workspace…'}" HorizontalAlignment="Stretch" Command="{Binding NewWorkspaceCommand}"/>
                 <Button Classes="quiet" Content="{v:T 'Dosya aç…'}" HorizontalAlignment="Stretch" Command="{Binding OpenWorkspaceCommand}"/>
-                <Button Classes="quiet" Content="{Binding OtherLanguage}" HorizontalAlignment="Stretch" Command="{Binding SwitchLanguageCommand}"/>
+                <Button Classes="quiet" Content="{v:T 'Ayarlar…'}" HorizontalAlignment="Stretch" Command="{Binding OpenSettingsCommand}"/>
                 <Button Classes="quiet" Content="{v:T 'Kullanım kılavuzu'}" HorizontalAlignment="Stretch" Command="{Binding OpenGuideCommand}" IsVisible="{x:Static vm:MainViewModel.HasGuide}"/>
                 <TextBlock Classes="muted" Text="{v:T 'Son açılanlar'}" Margin="13,10,0,4" IsVisible="{Binding Recent.Count}"/>
                 <ItemsControl ItemsSource="{Binding Recent}">
@@ -51,6 +51,8 @@
     <Border DockPanel.Dock="Bottom" Height="34" Padding="22,0,10,0">
       <DockPanel>
         <TextBlock DockPanel.Dock="Right" Classes="muted" Text="{x:Static vm:MainViewModel.AppVersion}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+        <Button DockPanel.Dock="Right" Classes="chrome" MinHeight="26" Padding="10,2" VerticalAlignment="Center" Command="{Binding OpenSettingsCommand}" IsEnabled="{Binding IsIdle}">
+          <StackPanel Orientation="Horizontal" Spacing="7"><Path Classes="icon small" Data="{StaticResource IconSettings}" VerticalAlignment="Center"/><TextBlock Classes="muted" Text="{v:T 'Ayarlar'}" VerticalAlignment="Center"/></StackPanel></Button>
         <Button DockPanel.Dock="Right" Classes="chrome" Content="{v:T 'İptal'}" MinHeight="26" Padding="10,2" VerticalAlignment="Center" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}"/>
         <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" Width="160" Margin="12,0" IsVisible="{Binding IsBusy}"/>
         <TextBlock Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

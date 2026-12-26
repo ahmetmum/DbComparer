@@ -1,3 +1,4 @@
+using DbComparer.Core.Ai;
 using DbComparer.Core.Deploy;
 using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
@@ -12,17 +13,28 @@ public sealed record EnvironmentAnswer(EnvironmentConfig Env, string? Password, 
 /// <param name="Schedule">null: zamanlamayı kaldır.</param>
 public sealed record ScheduleAnswer(CheckSchedule? Schedule);
 
+/// <summary>Yapay zekâdan sonradan gelen metin; ayarlanmamışsa null geçilir.</summary>
+public delegate Task<string> AiText(CancellationToken ct);
+/// <param name="Explain">Yalnızca başarısızsa ve yapay zekâ ayarlıysa dolu.</param>
+public sealed record TestResult(string Text, AiText? Explain = null);
+
+/// <param name="Key">null: değiştirilmedi.</param>
+public sealed record SettingsAnswer(string Language, AiSettings Ai, string? Key);
+
 public interface IDialogs
 {
+    Task Error(string text, AiText? explain);
+    /// <param name="test">Modelleri listeler; adres ya da anahtar yanlışsa hata verir.</param>
+    Task<SettingsAnswer?> Settings(AiSettings ai, bool hasKey, Func<AiSettings, string?, Task<List<string>>> test);
     Task Message(string title, string text);
     Task<bool> Confirm(string title, string text, string ok);
     /// <summary>Kullanıcının ortam adını elle yazmasını ister.</summary>
     Task<bool> ConfirmProduction(string environment, string text);
     Task<PasswordAnswer?> AskPassword(EnvironmentConfig env);
-    Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<string>> test);
+    Task<EnvironmentAnswer?> EditEnvironment(EnvironmentConfig env, DbEngine engine, bool isNew, Func<EnvironmentConfig, string?, Task<TestResult>> test);
     Task<(string name, DbEngine engine)?> NewWorkspace();
     /// <summary>true: uygulanması istendi. canApply false ise yalnızca kaydedilebilir.</summary>
-    Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true);
+    Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true, AiText? summary = null);
     Task<string?> PickOpen(string title, string extension = Workspace.Extension);
     Task<string?> PickSave(string title, string suggested, string extension);
     Task<string?> PickFolder(string title);

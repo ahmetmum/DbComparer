@@ -116,6 +116,25 @@ Migration'ların bulunduğu proje klasörünü seç. API ya da Web projen ayrıy
 
 `CREATE INDEX CONCURRENTLY` gibi transaction içinde çalışamayan migration'ları `dotnet ef` ile uygula.
 
+## 8. Ayarlar ve yapay zekâ
+Sağ alttaki **Ayarlar** düğmesinden dili ve isteğe bağlı yapay zekâ sunucusunu ayarlarsın. Şirket içindeki vLLM, Ollama, LM Studio ya da LiteLLM gibi OpenAI uyumlu her sunucu olur.
+
+1. **Adres:** ör. `http://llm-sunucu:8000/v1`. Yalnızca sunucuyu yazarsan `/v1` eklenir.
+2. **API anahtarı:** sunucu istemiyorsa boş bırak.
+3. **Bağlantıyı dene**'ye bas, listeden modeli seç ve kaydet.
+
+Ayarlıyken iki yerde devreye girer:
+- **Hata penceresi ve bağlantı denemesi:** olası neden ve çözüm adımları.
+- **Önizleme:** yapılacak işin özeti; neyin değişeceği ve neye dikkat edileceği.
+
+![Yapılacak işin özeti](img/ai-ozet.png)
+
+Metin modelin yorumudur ve hatalı olabilir; karar için SQL'e ve uyarılara bak. Sunucu yanıt vermezse uygulama aynen çalışır.
+
+**Ne gönderilir:** tablo ve kolon adları, yapısal SQL (fonksiyon ve prosedür gövdeleri dahil), uyarılar ve hata metni. Veri aktarımında yalnızca hangi tabloda kaç ekleme, güncelleme ve silme olduğu gider. Hata metnindeki satır değerleri bilinen kalıplara göre ayıklanır; alışılmadık bir hatada kaçabilir, hassas veride şirket içi bir sunucu kullan. Parolalar gönderilmez.
+
+Yapay zekâyı kapatmak için adresi boşalt; kayıtlı anahtar da silinir.
+
 ## Otomatik aktarılmayanlar
 - **Gösterilir, elle yapılır:** SQL Server'da identity ekleme/kaldırma, temporal, bellek içi ve bölümlenmiş tablolar; PostgreSQL'de enum'dan değer silme, domain/composite tip ve bölümleme değişikliği.
 - **Uyarı olarak listelenir:** RLS politikaları, aggregate'ler, CLR ve şifreli modüller, XML/spatial index'ler.

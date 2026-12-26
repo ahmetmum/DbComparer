@@ -133,6 +133,7 @@
       <StreamGeometry x:Key="IconSchema">M8,3 H16 V8 H8 Z M2,16 H9 V21 H2 Z M15,16 H22 V21 H15 Z M12,8 V12 M5.5,16 V12 H18.5 V16</StreamGeometry>
       <StreamGeometry x:Key="IconData">M3,4 H21 V20 H3 Z M3,9.5 H21 M3,14.7 H21 M9,9.5 V20</StreamGeometry>
       <StreamGeometry x:Key="IconEf">M6,3 V21 M6,8 H14 A4,4 0 0 1 18,12 V21 M3,18 L6,21 L9,18 M15,18 L18,21 L21,18</StreamGeometry>
+      <StreamGeometry x:Key="IconSettings">M3,7 H11 M17,7 H21 M14,4 A3,3 0 1 1 13.99,4 M3,17 H7 M13,17 H21 M10,14 A3,3 0 1 1 9.99,14</StreamGeometry>
       <StreamGeometry x:Key="IconSearch">M10.5,4 A6.5,6.5 0 1 1 10.49,4 M15.3,15.3 L20,20</StreamGeometry>
       <StreamGeometry x:Key="IconChevron">M9,5 L16,12 L9,19</StreamGeometry>
       <StreamGeometry x:Key="IconDown">M5,9 L12,16 L19,9</StreamGeometry>

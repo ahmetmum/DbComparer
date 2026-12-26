@@ -26,6 +26,7 @@ Aynı dokümanlar HTML olarak [docs/html](docs/html) klasöründe ve kurulumun i
 - **HTML rapor ve zamanlanmış kontrol:** farklar değişince haber verir.
 - **Flyway ve Liquibase:** geçmiş tablolarını ortamlar arasında karşılaştırma; eksik, atlanmış, içeriği farklı ve yarıda kalan migration'lar.
 - **EF Core:** hangi migration nerede uygulanmış, bekleyenleri uygulama, elle yapılmış değişiklikleri bulma.
+- **İsteğe bağlı yapay zekâ:** OpenAI uyumlu şirket içi bir modelle hata açıklaması ve aktarım özeti.
 - **Ortam keşfi:** bağlantıyı girince sunucu sürümü, boyut ve yetkiler okunur; farklı sürümler için uyarır.
 - **Türkçe ve İngilizce arayüz.** Çalışmak için internet gerekmez, veritabanlarına ağ erişimi yeter.
 - **Güvenli yazma:** SQL önizlemesi, tek transaction, geri alma dosyası, prod için adla onay.

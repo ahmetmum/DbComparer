@@ -3,6 +3,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbComparer.Core;
+using DbComparer.Core.Ai;
 using DbComparer.Core.Connections;
 using DbComparer.Core.Deploy;
 using DbComparer.Core.Schema;
@@ -60,6 +61,28 @@ public sealed partial class MainViewModel : ObservableObject
     public Action<string>? ChangeLanguage { get; set; }
     public string OtherLanguage => L.IsEnglish ? "Türkçe" : "English";
     [RelayCommand] void SwitchLanguage() => ChangeLanguage?.Invoke(L.IsEnglish ? "tr" : "en");
+    public AiSettings Ai { get; private set; } = AiSettings.Load();
+
+    AiText? Ask(Func<(string system, string user)> prompt) => !Ai.IsConfigured ? null
+        : ct => Task.Run(() => { var (system, user) = prompt(); return new AiClient(Ai, _passwords.Get(AiSettings.KeyId)).AskAsync(system, user, ct); }, ct);
+    AiText? Explain(string operation, string error) { var e = Engine; return Ask(() => AiPrompts.Error(e, operation, error)); }
+
+    [RelayCommand]
+    public async Task OpenSettings()
+    {
+        if (await Dialogs.Settings(Ai, _passwords.Get(AiSettings.KeyId) != null, (s, key) => Task.Run(() => new AiClient(s, key ?? _passwords.Get(AiSettings.KeyId)).ModelsAsync())) is not { } a) return;
+        try
+        {
+            a.Ai.Save();
+            if (a.Ai.Url == "") _passwords.Forget(AiSettings.KeyId);
+            else if (a.Key != null) _passwords.Set(AiSettings.KeyId, a.Key, persist: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { await Dialogs.Message(L.T("Ayarlar kaydedilemedi"), e.Message); return; }
+        Ai = a.Ai;
+        Status = L.T("Ayarlar kaydedildi");
+        if (a.Language != (L.IsEnglish ? "en" : "tr")) ChangeLanguage?.Invoke(a.Language);
+    }
+
     public static string AppVersion { get; } = "DbComparer " + typeof(MainViewModel).Assembly.GetName().Version!.ToString(3);
     public string? WorkspacePath => _path;
     string? _path;
@@ -305,15 +328,15 @@ public sealed partial class MainViewModel : ObservableObject
         else if (a.Password != null) _passwords.Set(a.Env.Id, a.Password, a.Remember);
     }
 
-    async Task<string> TestConnection(EnvironmentConfig env, string? password)
+    async Task<TestResult> TestConnection(EnvironmentConfig env, string? password)
     {
         try
         {
             var k = DbConnector.From(Workspace!.Engine, env, password ?? _passwords.Get(env.Id));
             var info = await Task.Run(() => DbDiscovery.ReadAsync(k));
-            return L.F($"✓ Bağlandı\n{info.Details}");
+            return new(L.F($"✓ Bağlandı\n{info.Details}"));
         }
-        catch (Exception e) { return $"✗ {e.Message}"; }
+        catch (Exception e) { return new($"✗ {e.Message}", Explain(L.T("Bağlantıyı dene"), e.Message)); }
     }
 
     [RelayCommand] void Swap() => (Source, Target) = (Target, Source);
@@ -356,7 +379,7 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception e)
         {
             Status = L.T("Hata oluştu");
-            await Dialogs.Message(L.T("Hata"), e.Message);
+            await Dialogs.Error(e.Message, Explain(text, e.Message));
             return false;
         }
         finally { IsBusy = false; _cts.Dispose(); _cts = null; }
@@ -366,7 +389,8 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task<bool> Deploy(string title, DeployScript script, string source, EnvironmentVm target, DbConnector k, Func<CancellationToken, Task> before, Func<CancellationToken, Task>? after = null)
     {
         if (script.IsEmpty) { await Dialogs.Message(L.T("Seçim yok"), L.T("Aktarılacak bir değişiklik seçilmedi.")); return false; }
-        if (!await Dialogs.PreviewScript($"{title}: {source} → {target.Name}", script, target.Name, target.IsProduction, target.IsServer) || target.IsSnapshot) return false;
+        var heading = $"{title}: {source} → {target.Name}";
+        if (!await Dialogs.PreviewScript(heading, script, target.Name, target.IsProduction, target.IsServer, Ask(() => AiPrompts.Summary(heading, script, target.IsProduction))) || target.IsSnapshot) return false;
         var text = L.F($"{script.Statements.Count + script.PreStatements.Count} ifade '{target.Name}' ortamında çalıştırılacak:\n{target.Address}");
         if (target.IsProduction ? !await Dialogs.ConfirmProduction(target.Name, text) : !await Dialogs.Confirm(L.T("Değişiklikleri uygula"), text, L.T("Uygula"))) return false;
         var progress = new Progress<(int done, int total)>(p => { if (IsBusy) Status = $"{target.Name}: {p.done}/{p.total}"; });

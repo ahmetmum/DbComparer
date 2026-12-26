@@ -11,7 +11,7 @@ pre{background:var(--code);border-radius:10px;padding:14px 16px;overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--ln)}th{color:var(--mut);font-size:13px}
 blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:10px}.fig{background:#fff;color:#1c2430;border:1px solid var(--ln);border-radius:10px;padding:16px;overflow-x:auto;text-align:center}.fig svg{max-width:100%;height:auto}
 @media(max-width:820px){body{display:block}nav{position:static;height:auto}main{padding:28px 20px}}@media print{nav{display:none}body{display:block}}
-</style></head><body><nav><b>DbComparer</b><a class="on" href="KULLANIM.html">Kullanım</a><div class="toc"><a href="#workspace-ve-ortamlar">1. Workspace ve ortamlar</a><a href="#yon">2. Yön</a><a href="#ortam-ozeti">3. Ortam özeti</a><a href="#sema-farklar">4. Şema farkları</a><a href="#veri-farklar">5. Veri farkları</a><a href="#onizleme-ve-uygulama">6. Önizleme ve uygulama</a><a href="#migration">7. Migration</a><a href="#otomatik-aktarlmayanlar">Otomatik aktarılmayanlar</a><a href="#sk-karslaslan-durumlar">Sık karşılaşılan durumlar</a></div><a href="KURULUM.html">Kurulum</a><a href="MIMARI.html">Mimari</a></nav><main>
+</style></head><body><nav><b>DbComparer</b><a class="on" href="KULLANIM.html">Kullanım</a><div class="toc"><a href="#workspace-ve-ortamlar">1. Workspace ve ortamlar</a><a href="#yon">2. Yön</a><a href="#ortam-ozeti">3. Ortam özeti</a><a href="#sema-farklar">4. Şema farkları</a><a href="#veri-farklar">5. Veri farkları</a><a href="#onizleme-ve-uygulama">6. Önizleme ve uygulama</a><a href="#migration">7. Migration</a><a href="#ayarlar-ve-yapay-zeka">8. Ayarlar ve yapay zekâ</a><a href="#otomatik-aktarlmayanlar">Otomatik aktarılmayanlar</a><a href="#sk-karslaslan-durumlar">Sık karşılaşılan durumlar</a></div><a href="KURULUM.html">Kurulum</a><a href="MIMARI.html">Mimari</a></nav><main>
 <h1 id="kullanm-klavuzu">Kullanım kılavuzu</h1>
 <h2 id="workspace-ve-ortamlar">1. Workspace ve ortamlar</h2>
 <p><strong>Yeni workspace</strong> ile bir ad ve veritabanı motoru seç. Bir workspace'teki tüm ortamlar aynı motoru kullanır; motorun simgesi üst çubukta ve her ortamın yanında görünür, köşesindeki nokta ortamın rengidir. Soldaki <strong>Ekle</strong> ile bağlantıları gir ve <strong>Bağlantıyı dene</strong> ile kontrol et.</p>
@@ -170,6 +170,22 @@ blockquote{margin:18px 0;padding:10px 18px;background:var(--side);border-radius:
 </table>
 <p>&quot;Elle değişiklikleri ara&quot;, ortama uygulanmış migration'lardan geçici bir veritabanı kurar, karşılaştırır ve siler. Prod sunucusunda geçici veritabanı açılmaz.</p>
 <p><code>CREATE INDEX CONCURRENTLY</code> gibi transaction içinde çalışamayan migration'ları <code>dotnet ef</code> ile uygula.</p>
+<h2 id="ayarlar-ve-yapay-zeka">8. Ayarlar ve yapay zekâ</h2>
+<p>Sağ alttaki <strong>Ayarlar</strong> düğmesinden dili ve isteğe bağlı yapay zekâ sunucusunu ayarlarsın. Şirket içindeki vLLM, Ollama, LM Studio ya da LiteLLM gibi OpenAI uyumlu her sunucu olur.</p>
+<ol>
+<li><strong>Adres:</strong> ör. <code>http://llm-sunucu:8000/v1</code>. Yalnızca sunucuyu yazarsan <code>/v1</code> eklenir.</li>
+<li><strong>API anahtarı:</strong> sunucu istemiyorsa boş bırak.</li>
+<li><strong>Bağlantıyı dene</strong>'ye bas, listeden modeli seç ve kaydet.</li>
+</ol>
+<p>Ayarlıyken iki yerde devreye girer:</p>
+<ul>
+<li><strong>Hata penceresi ve bağlantı denemesi:</strong> olası neden ve çözüm adımları.</li>
+<li><strong>Önizleme:</strong> yapılacak işin özeti; neyin değişeceği ve neye dikkat edileceği.</li>
+</ul>
+<p><img src="../img/ai-ozet.png" alt="Yapılacak işin özeti" /></p>
+<p>Metin modelin yorumudur ve hatalı olabilir; karar için SQL'e ve uyarılara bak. Sunucu yanıt vermezse uygulama aynen çalışır.</p>
+<p><strong>Ne gönderilir:</strong> tablo ve kolon adları, yapısal SQL (fonksiyon ve prosedür gövdeleri dahil), uyarılar ve hata metni. Veri aktarımında yalnızca hangi tabloda kaç ekleme, güncelleme ve silme olduğu gider. Hata metnindeki satır değerleri bilinen kalıplara göre ayıklanır; alışılmadık bir hatada kaçabilir, hassas veride şirket içi bir sunucu kullan. Parolalar gönderilmez.</p>
+<p>Yapay zekâyı kapatmak için adresi boşalt; kayıtlı anahtar da silinir.</p>
 <h2 id="otomatik-aktarlmayanlar">Otomatik aktarılmayanlar</h2>
 <ul>
 <li><strong>Gösterilir, elle yapılır:</strong> SQL Server'da identity ekleme/kaldırma, temporal, bellek içi ve bölümlenmiş tablolar; PostgreSQL'de enum'dan değer silme, domain/composite tip ve bölümleme değişikliği.</li>

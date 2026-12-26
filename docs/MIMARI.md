@@ -42,12 +42,14 @@ flowchart TB
     e["Ef<br/>migration durumu, sapma, uygulama"]
     mig["Migrations<br/>Flyway ve Liquibase geçmişi"]
     dep["Deploy<br/>script üretme, çalıştırma"]
+    ai["Ai<br/>isteğe bağlı açıklama ve özet"]
     r["Reports<br/>HTML rapor, zamanlanmış kontrol"]
   end
-  vm --> w & s & d & e & mig & dep & r
+  vm --> w & s & d & e & mig & dep & r & ai
   r --> w & s
   s & d & e & mig & dep --> c
   e --> s
+  ai --> dep
 ```
 
 | Klasör | Sorumluluk |
@@ -58,6 +60,7 @@ flowchart TB
 | `Reports` | Tek dosyalık HTML rapor; Windows Görev Zamanlayıcı ile çalışan kontrol |
 | `Ef` | Geçmiş tablosunu okur, `dotnet ef` ile SQL ürettirir, geçici veritabanıyla sapma bulur |
 | `Migrations` | Flyway ve Liquibase geçmiş tablolarını kolonlarından tanır, okur ve ortamlar arasında karşılaştırır |
+| `Ai` | OpenAI uyumlu sunucuyla konuşur; gönderilecek metinden satır değerlerini ayıklar |
 | `Workspaces` | `.dbcmp` dosyası, parola deposu, geri alma klasörü |
 
 ## Aktarım akışı
