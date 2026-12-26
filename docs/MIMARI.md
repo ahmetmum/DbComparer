@@ -22,11 +22,15 @@ flowchart LR
     tmp[("dbcomparer_shadow_…<br/>geçici")]
   end
   prod[(Prod)]
+  llm["Yapay zekâ sunucusu<br/>OpenAI uyumlu, isteğe bağlı"]
   app -->|"5432 / 1433 / 3306 / 1521"| dev & test & qa
   app -->|"kur, oku, sil"| tmp
   app -->|"oku; yazma adla onaylanır"| prod
+  app -.->|"şema adları, SQL, hata metni"| llm
 ```
 Bilgisayardan her veritabanına ağ erişimi gerekir (varsayılan PostgreSQL 5432, SQL Server 1433, MySQL 3306, Oracle 1521). Ortamlar birbirine bağlanmaz; veri uygulamanın üzerinden geçer.
+
+Yapay zekâ sunucusuna yalnızca Ayarlar'a adres yazılırsa bağlanılır; veritabanlarıyla o sunucu arasında bağlantı yoktur.
 
 ## Bileşenler
 ```mermaid
@@ -113,6 +117,9 @@ Bekleyen ve atlanmış migration'lar geçici veritabanına girmez; bu yüzden el
 - **`dotnet ef` çağrıları sıralıdır:** araç, projenin `obj` klasörüne yazdığı için aynı anda iki çağrı çakışır.
 
 ## Güvenlik
+- Yapay zekâ kapalı gelir. Açılırsa yalnızca yazılan adrese gidilir, yönlendirmeler izlenmez. API anahtarı parolalarla aynı depoda şifreli durur.
+- Modele tablo ve kolon adları, yapısal SQL, uyarılar ve hata metni gider; veri aktarımında tablo başına işlem sayısı gider. Hata metnindeki satır değerleri bilinen kalıplara göre ayıklanır, bu yüzden kesin güvence değildir.
+- Model yanıtı yalnızca metin olarak gösterilir; hiçbir SQL'i değiştirmez ya da çalıştırmaz.
 - Parolalar workspace dosyasına yazılmaz. "Hatırla" seçilirse Windows DPAPI ile, o Windows hesabına özel şifrelenir.
 - Maskeleme HMAC-SHA256 kullanır; anahtar kullanıcının klasöründedir. Bu anahtarı ele geçiren, tahmin edebildiği değerleri deneyerek eşleştirebilir; anahtarı paylaşma.
 - Prod işareti workspace'tedir ve uygulama tarafında bir önlemdir; gerçek sınırı veritabanı yetkileri koymalıdır.

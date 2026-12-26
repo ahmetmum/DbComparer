@@ -156,4 +156,7 @@ Yapay zekâyı kapatmak için adresi boşalt; kayıtlı anahtar da silinir.
 | "dotnet ef aracı kurulu değil" | `dotnet tool install --global dotnet-ef` |
 | "Hedefin migration geçmişi önizlemeden sonra değişmiş" | Başka biri migration uygulamış; yeniden dene |
 | Geçici veritabanı açılamadı | Seçilen sunucuda CREATE DATABASE yetkisi iste ya da başka sunucu seç |
+| Yapay zekâ: "HTTP 401" | API anahtarını kontrol et |
+| Yapay zekâ: "HTTP 404" ya da "Yanıt OpenAI biçiminde değil" | Adres genellikle `/v1` ile biter; model adını da **Bağlantıyı dene** listesinden seç |
+| Yapay zekâ: "zamanında yanıt vermedi" | Model üç dakikada bitiremedi; daha küçük ya da hızlı bir model seç |
 | Sertifika hatası | Sunucuya güvenilir sertifika kur; yalnızca iç ağda "Sunucu sertifikasını doğrulama" seçeneğini kullan |
