@@ -1,6 +1,7 @@
 using DbComparer.Core;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -152,8 +153,20 @@ public sealed class WindowDialogs(Window owner) : IDialogs
 
     public async Task<(string name, DbEngine engine)?> NewWorkspace()
     {
+        var (w, answer) = CreateNewWorkspace();
+        return await w.ShowDialog<bool>(owner) ? answer() : null;
+    }
+
+    public static (Window window, Func<(string name, DbEngine engine)> answer) CreateNewWorkspace()
+    {
         var name = new TextBox { PlaceholderText = L.T("ör. Sipariş uygulaması") };
-        var engine = new ComboBox { ItemsSource = Enum.GetValues<DbEngine>().Select(SqlDialect.EngineName).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var engine = new ComboBox { ItemsSource = Enum.GetValues<DbEngine>(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch, ItemTemplate = new FuncDataTemplate<DbEngine>((e, _) =>
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Children = { new EngineIcon { Engine = e } } };
+            if (e == DbEngine.MySql) row.Children.Add(new EngineIcon { Engine = e, IsMariaDb = true, Margin = new Thickness(-4, 0, 0, 0) });
+            row.Children.Add(new TextBlock { Text = SqlDialect.EngineName(e), VerticalAlignment = VerticalAlignment.Center });
+            return row;
+        }) };
         var (ok, no) = (Accent(L.T("Devam")), CancelButton());
         var note = new TextBlock { Text = L.T("Dosya ekiple paylaşılabilir; parolalar içine yazılmaz."), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
         note.Classes.Add("muted");
@@ -161,7 +174,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         ok.Click += (_, _) => { if (!string.IsNullOrWhiteSpace(name.Text)) w.Close(true); };
         no.Click += (_, _) => w.Close(false);
         w.Opened += (_, _) => name.Focus();
-        return await w.ShowDialog<bool>(owner) ? (name.Text!.Trim(), (DbEngine)engine.SelectedIndex) : null;
+        return (w, () => (name.Text!.Trim(), (DbEngine)engine.SelectedItem!));
     }
 
     public Task<bool> PreviewScript(string title, DeployScript script, string target, bool isProduction, bool canApply = true) =>

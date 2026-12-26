@@ -10,7 +10,8 @@
           <StackPanel Orientation="Horizontal" Spacing="9">
             <Path Classes="icon" Width="18" Height="18" Stroke="{DynamicResource TintFg}" StrokeThickness="2" Data="{StaticResource IconSwap}"/>
             <TextBlock Text="{Binding Workspace.Name, FallbackValue=DbComparer}" FontWeight="SemiBold" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-            <TextBlock Classes="muted" Text="{Binding EngineText}" IsVisible="{Binding HasWorkspace}" VerticalAlignment="Center"/>
+            <v:EngineIcon Engine="{Binding Engine}" Width="18" Height="18" IsVisible="{Binding HasWorkspace}" VerticalAlignment="Center"/>
+            <TextBlock Classes="muted" Margin="-3,0,0,0" Text="{Binding EngineText}" IsVisible="{Binding HasWorkspace}" VerticalAlignment="Center"/>
             <Path Classes="icon small" Data="{StaticResource IconDown}" VerticalAlignment="Center"/>
           </StackPanel>
           <Button.Flyout>
@@ -79,7 +80,13 @@
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:EnvironmentVm">
               <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11" Margin="13,6,0,6">
-                <Ellipse Classes="env" Classes.dev="{Binding IsDev}" Classes.test="{Binding IsTest}" Classes.qa="{Binding IsQa}" Classes.prod="{Binding IsProd}" VerticalAlignment="Top" Margin="0,4,0,0"/>
+                <!-- Motor simgesi; köşesindeki nokta ortamın rengidir. -->
+                <Panel VerticalAlignment="Top" Width="27" Height="27" Margin="-3,2,-3,0">
+                  <v:EngineIcon Engine="{Binding Engine}" IsMariaDb="{Binding IsMariaDb}" Width="24" Height="24" HorizontalAlignment="Left" VerticalAlignment="Top" ToolTip.Tip="{Binding EngineName}" AutomationProperties.Name="{Binding EngineName}"/>
+                  <Border Background="{DynamicResource Canvas}" CornerRadius="6" Padding="2" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                    <Ellipse Classes="env" Classes.dev="{Binding IsDev}" Classes.test="{Binding IsTest}" Classes.qa="{Binding IsQa}" Classes.prod="{Binding IsProd}" Width="8" Height="8"/>
+                  </Border>
+                </Panel>
                 <StackPanel Grid.Column="1" Spacing="1" Background="Transparent" ToolTip.Tip="{Binding InfoTip}">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"/>

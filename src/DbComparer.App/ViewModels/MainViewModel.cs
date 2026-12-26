@@ -13,8 +13,11 @@ namespace DbComparer.App.ViewModels;
 /// <summary>Yayın akışındaki yeri; sıralama ve renk buradan gelir.</summary>
 public enum Stage { Dev, Test, Qa, Other, Prod, Snapshot }
 
-public sealed partial class EnvironmentVm(EnvironmentConfig config) : ObservableObject
+public sealed partial class EnvironmentVm(EnvironmentConfig config, DbEngine engine = default) : ObservableObject
 {
+    public DbEngine Engine => engine;
+    public string EngineName => Info?.Product ?? SqlDialect.EngineName(engine);
+    public bool IsMariaDb => Info?.Product.StartsWith("MariaDB") == true;
     public EnvironmentConfig Config { get; private set; } = config;
     public string Name => Config.Name;
     public bool IsProduction => Config.IsProduction;
@@ -41,7 +44,7 @@ public sealed partial class EnvironmentVm(EnvironmentConfig config) : Observable
     public void Update(EnvironmentConfig c) { (Config, Info, DiscoveryError) = (c, null, null); OnPropertyChanged(string.Empty); }
 
     /// <summary>Son keşfin sonucu; diske yazılmaz.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine), nameof(InfoTip))] DbInfo? _info;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine), nameof(InfoTip), nameof(IsMariaDb), nameof(EngineName))] DbInfo? _info;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine), nameof(InfoTip))] string? _discoveryError;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine))] bool _isDiscovering;
     public string InfoLine => IsDiscovering ? L.T("Keşfediliyor…") : Info?.Short ?? (DiscoveryError != null ? L.T("Bağlanılamadı") : "");
@@ -62,7 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
     string? _path;
     CancellationTokenSource? _cts;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWorkspace), nameof(WindowTitle), nameof(EngineText))] Workspace? _workspace;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasWorkspace), nameof(WindowTitle), nameof(EngineText), nameof(Engine))] Workspace? _workspace;
     [ObservableProperty] EnvironmentVm? _source;
     [ObservableProperty] EnvironmentVm? _target;
     [ObservableProperty] EnvironmentVm? _selectedEnvironment;
@@ -80,6 +83,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasWorkspace => Workspace != null;
     public bool IsIdle => !IsBusy;
     public string WindowTitle => Workspace is { } w ? $"{w.Name} — DbComparer" : "DbComparer";
+    public DbEngine Engine => Workspace?.Engine ?? default;
     public string EngineText => Workspace is { } w ? SqlDialect.EngineName(w.Engine) : "";
     public string? WorkspaceFolder => Path.GetDirectoryName(_path);
 
@@ -150,7 +154,7 @@ public sealed partial class MainViewModel : ObservableObject
         _path = path;
         Workspace = w;
         Environments.Clear();
-        foreach (var e in w.Environments.Select(e => new EnvironmentVm(e)).OrderBy(e => e.Stage)) Environments.Add(e);
+        foreach (var e in w.Environments.Select(e => new EnvironmentVm(e, w.Engine)).OrderBy(e => e.Stage)) Environments.Add(e);
         Source = Environments.FirstOrDefault();
         Target = Environments.Skip(1).FirstOrDefault();
         Overview.Clear();
@@ -185,7 +189,7 @@ public sealed partial class MainViewModel : ObservableObject
             UseWindowsAuth = like?.UseWindowsAuth ?? Workspace.Engine == DbEngine.SqlServer, Encrypt = like?.Encrypt ?? false, TrustServerCertificate = like?.TrustServerCertificate ?? false,
         };
         if (await Dialogs.EditEnvironment(c, Workspace.Engine, true, TestConnection) is not { } a) return;
-        var vm = new EnvironmentVm(a.Env);
+        var vm = new EnvironmentVm(a.Env, Workspace.Engine);
         Environments.Insert(Environments.Count(e => e.Stage <= vm.Stage), vm);
         StorePassword(a);
         Source ??= vm;
@@ -261,7 +265,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     void AddSnapshotEnvironment(string name, string path)
     {
-        var vm = new EnvironmentVm(new() { Name = name, Host = "", SnapshotFile = Path.GetRelativePath(WorkspaceFolder!, path) });
+        var vm = new EnvironmentVm(new() { Name = name, Host = "", SnapshotFile = Path.GetRelativePath(WorkspaceFolder!, path) }, Workspace!.Engine);
         Environments.Add(vm);
         Source ??= vm;
         if (Target == null && Source != vm) Target = vm;

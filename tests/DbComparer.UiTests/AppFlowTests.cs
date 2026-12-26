@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using DbComparer.App.ViewModels;
 using DbComparer.App.Views;
 using DbComparer.Core.Deploy;
@@ -292,6 +293,20 @@ public class AppFlowTests
             Shot(w, "akis");
             Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
             Shot(w, "akis-koyu");
+            Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+            var (n, answer) = WindowDialogs.CreateNewWorkspace();
+            n.Show();
+            var engines = n.GetVisualDescendants().OfType<ComboBox>().Single();
+            foreach (var e in Enum.GetValues<DbEngine>())
+            {
+                engines.SelectedItem = e;
+                Shot(n, "motor-" + e);
+            }
+            n.GetVisualDescendants().OfType<TextBox>().First().Text = " a ";
+            Assert.Equal(("a", DbEngine.Oracle), answer());
+            engines.IsDropDownOpen = true;
+            Shot(n, "motorlar");
+            n.Close();
             w.Close();
             return true;
         }, CancellationToken.None);

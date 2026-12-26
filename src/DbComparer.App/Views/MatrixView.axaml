@@ -20,9 +20,10 @@
                     IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}" ToolTip.Tip="{v:T 'Bu ortamı hedef seç ve şema farklarını aç'}"
                     Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenCommand}" CommandParameter="{Binding Env}">
               <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock Classes="stage" Text="{Binding Env.Name}" FontWeight="Bold" FontSize="18" TextTrimming="CharacterEllipsis"/>
-                  <Path Grid.Column="1" Classes="icon small" Data="{StaticResource IconChevron}" VerticalAlignment="Center" IsVisible="{Binding CanOpen}"/>
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <v:EngineIcon Engine="{Binding Env.Engine}" IsMariaDb="{Binding Env.IsMariaDb}" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center" ToolTip.Tip="{Binding Env.EngineName}"/>
+                  <TextBlock Grid.Column="1" Classes="stage" Text="{Binding Env.Name}" FontWeight="Bold" FontSize="18" TextTrimming="CharacterEllipsis"/>
+                  <Path Grid.Column="2" Classes="icon small" Data="{StaticResource IconChevron}" VerticalAlignment="Center" IsVisible="{Binding CanOpen}"/>
                 </Grid>
                 <TextBlock Classes="muted" Text="{Binding Env.InfoLine}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Env.InfoTip}" IsVisible="{Binding Env.InfoLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                 <Border Classes="badge" Classes.add="{Binding IsSame}" Classes.del="{Binding IsError}" Classes.plain="{Binding IsPlain}" HorizontalAlignment="Left"><TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}"/></Border>
