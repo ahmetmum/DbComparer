@@ -2,11 +2,13 @@ using DbComparer.Core;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
 using Avalonia.Layout;
 using Avalonia.Media;
 using DbComparer.App.ViewModels;
+using DbComparer.Core.Schema;
 
 namespace DbComparer.App.Views;
 
@@ -17,6 +19,68 @@ public partial class SchemaView : UserControl { public SchemaView() => Initializ
 public sealed class TExtension(string key) : Avalonia.Markup.Xaml.MarkupExtension
 {
     public override object ProvideValue(IServiceProvider serviceProvider) => Core.L.T(key);
+}
+
+/// <summary>Nesne türünü renk ve kısaltmayla gösterir; kısaltmalar iki dilde de aynıdır.</summary>
+public sealed class KindTag : Border
+{
+    public static readonly StyledProperty<ObjectKind?> KindProperty = AvaloniaProperty.Register<KindTag, ObjectKind?>(nameof(Kind));
+    public ObjectKind? Kind { get => GetValue(KindProperty); set => SetValue(KindProperty, value); }
+    protected override Type StyleKeyOverride => typeof(Border);
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property != KindProperty || Kind is not { } kind) return;
+        var (text, brush) = kind switch
+        {
+            ObjectKind.Table => ("TABLE", "KindTable"),
+            ObjectKind.View => ("VIEW", "KindView"),
+            ObjectKind.MaterializedView => ("MVIEW", "KindView"),
+            ObjectKind.Procedure => ("SP", "KindProcedure"),
+            ObjectKind.Function => ("FUNC", "KindFunction"),
+            ObjectKind.Trigger => ("TRIG", "KindTrigger"),
+            ObjectKind.Sequence => ("SEQ", "Muted"),
+            ObjectKind.Type => ("TYPE", "Muted"),
+            ObjectKind.Schema => ("SCHEMA", "Muted"),
+            ObjectKind.Role => ("ROLE", "Muted"),
+            ObjectKind.Extension => ("EXT", "Muted"),
+            _ => ("GRANT", "Muted"),
+        };
+        (Width, Height, CornerRadius, BorderThickness, VerticalAlignment) = (58, 20, new(5), new(1), VerticalAlignment.Center);
+        var label = new TextBlock { Text = text, FontSize = 10, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        label.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable(brush));
+        Bind(BorderBrushProperty, this.GetResourceObservable(brush));
+        Child = label;
+        ToolTip.SetTip(this, Texts.Kind(kind));
+        Avalonia.Automation.AutomationProperties.SetName(label, Texts.Kind(kind));
+    }
+}
+
+/// <summary>Nesne adı: şema soluk, ad belirgin. Böylece listede göz doğrudan tablo adına gider.</summary>
+public sealed class ObjectName : TextBlock
+{
+    public static readonly StyledProperty<ObjectKey> KeyProperty = AvaloniaProperty.Register<ObjectName, ObjectKey>(nameof(Key));
+    public ObjectKey Key { get => GetValue(KeyProperty); set => SetValue(KeyProperty, value); }
+    protected override Type StyleKeyOverride => typeof(TextBlock);
+
+    public ObjectName() => TextTrimming = TextTrimming.CharacterEllipsis;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property != KeyProperty) return;
+        Inlines!.Clear();
+        if (!string.IsNullOrEmpty(Key.Schema))
+        {
+            var schema = new Run(Key.Schema + ".");
+            schema.Bind(TextElement.ForegroundProperty, this.GetResourceObservable("Muted"));
+            Inlines.Add(schema);
+        }
+        Inlines.Add(new Run(Key.Name) { FontWeight = FontWeight.SemiBold });
+        Avalonia.Automation.AutomationProperties.SetName(this, Key.ToString());
+        ToolTip.SetTip(this, Key.ToString());
+    }
 }
 
 public static class Convert
@@ -34,6 +98,14 @@ static class Columns
 
     public static TextBlock Text(string s) => new() { Text = s, FontSize = 13, Margin = new Thickness(8, 3), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
+    static DockPanel Object(ObjectKey k)
+    {
+        var p = new DockPanel { Margin = new Thickness(8, 3), HorizontalSpacing = 10 };
+        p.Children.Add(new KindTag { Kind = k.Kind });
+        p.Children.Add(new ObjectName { Key = k, FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        return p;
+    }
+
     public static Border Badge(string s, bool add, bool del)
     {
         var b = new Border { Child = new TextBlock { Text = s }, Margin = new Thickness(6, 2), HorizontalAlignment = HorizontalAlignment.Left };
@@ -47,8 +119,7 @@ static class Columns
     public static void Matrix(DataGrid grid, List<string> envs, bool showKind)
     {
         grid.Columns.Clear();
-        if (showKind) grid.Columns.Add(Make<MatrixRow>(L.T("Tür"), r => Text(r.Kind)));
-        grid.Columns.Add(Make<MatrixRow>(showKind ? L.T("Nesne") : "Migration", r => Text(r.Name), 420));
+        grid.Columns.Add(Make<MatrixRow>(showKind ? L.T("Nesne") : "Migration", r => r.Key is { } k ? Object(k) : Text(r.Name), 480));
         for (var i = 0; i < envs.Count; i++)
         {
             var n = i;

@@ -5,6 +5,8 @@
 
 Bilgileri kaydedince ortam keşfedilir: sunucu sürümü, boyut, tablo sayısı, kullanıcı, yetkiler ve EF geçmişinin varlığı okunur. Özet, ortam listesinde ve akış kartında görünür; ayrıntı için üzerine gel. Sonradan yenilemek için ortamın **⋯ → Keşfet** menüsünü kullan. Sunucu sürümleri farklıysa ortam özetinde uyarı çıkar.
 
+Nesne listelerinde ad önündeki renkli etiket türü gösterir: TABLE, VIEW, MVIEW (materialized view), SP (prosedür), FUNC, TRIG, SEQ, TYPE, SCHEMA, ROLE, EXT, GRANT (yetki). Şema adı soluk, nesne adı koyu yazılır.
+
 Ortamlar adlarına göre **dev → test → qa → prod** sırasına dizilir ve renklendirilir. `uat`, `staging` ve `preprod` da qa aşamasına girer. Canlı ortamda **Prod ortamı** kutusunu mutlaka işaretle: yazma onayını adın değil bu kutu açar.
 
 `.dbcmp` dosyasını ekiple paylaşabilirsin; parola içermez, herkes kendi parolasını girer.

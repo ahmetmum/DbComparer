@@ -13,7 +13,8 @@ public sealed partial class DataTableVm : ObservableObject
     readonly DataViewModel _owner;
     public TableDef Source { get; }
     public TableDef Target { get; }
-    public string Name => Target.Key.ToString();
+    public ObjectKey Key => Target.Key;
+    public string Name => Key.ToString();
     public string DefaultKey { get; }
     [ObservableProperty] bool _selected;
     [ObservableProperty] string _keyText;

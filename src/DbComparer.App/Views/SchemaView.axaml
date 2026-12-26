@@ -33,11 +33,12 @@
         <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:DiffVm">
-              <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
                 <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}" MinWidth="0"/>
-                <StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Kind}"/></StackPanel>
-                <TextBlock Grid.Column="2" Text="⚠" Foreground="{DynamicResource ModFg}" VerticalAlignment="Center" IsVisible="{Binding HasWarning}" ToolTip.Tip="{v:T 'Uyarı var'}"/>
-                <Border Grid.Column="3" Classes="badge" Classes.add="{Binding IsNew}" Classes.del="{Binding IsExtra}"><TextBlock Text="{Binding State}"/></Border>
+                <v:KindTag Grid.Column="1" Kind="{Binding Key.Kind}"/>
+                <StackPanel Grid.Column="2"><v:ObjectName Key="{Binding Key}"/><TextBlock Classes="muted" Text="{Binding Kind}"/></StackPanel>
+                <TextBlock Grid.Column="3" Text="⚠" Foreground="{DynamicResource ModFg}" VerticalAlignment="Center" IsVisible="{Binding HasWarning}" ToolTip.Tip="{v:T 'Uyarı var'}"/>
+                <Border Grid.Column="4" Classes="badge" Classes.add="{Binding IsNew}" Classes.del="{Binding IsExtra}"><TextBlock Text="{Binding State}"/></Border>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>

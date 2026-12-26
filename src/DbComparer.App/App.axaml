@@ -5,6 +5,11 @@
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="DevBg" Color="#E3ECFF"/>
+          <SolidColorBrush x:Key="KindTable" Color="#1B4FD0"/>
+          <SolidColorBrush x:Key="KindView" Color="#0B6562"/>
+          <SolidColorBrush x:Key="KindProcedure" Color="#6B34C9"/>
+          <SolidColorBrush x:Key="KindFunction" Color="#8F4500"/>
+          <SolidColorBrush x:Key="KindTrigger" Color="#A3205F"/>
           <SolidColorBrush x:Key="DevFg" Color="#1B4FD0"/>
           <SolidColorBrush x:Key="TestBg" Color="#EFE7FF"/>
           <SolidColorBrush x:Key="TestFg" Color="#6B34C9"/>
@@ -59,6 +64,11 @@
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="DevBg" Color="#182747"/>
+          <SolidColorBrush x:Key="KindTable" Color="#A9C3FF"/>
+          <SolidColorBrush x:Key="KindView" Color="#7FDAD3"/>
+          <SolidColorBrush x:Key="KindProcedure" Color="#C9B0FF"/>
+          <SolidColorBrush x:Key="KindFunction" Color="#FFB783"/>
+          <SolidColorBrush x:Key="KindTrigger" Color="#FFA0D0"/>
           <SolidColorBrush x:Key="DevFg" Color="#A9C3FF"/>
           <SolidColorBrush x:Key="TestBg" Color="#2A1F45"/>
           <SolidColorBrush x:Key="TestFg" Color="#C9B0FF"/>

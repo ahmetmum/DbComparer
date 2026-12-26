@@ -27,7 +27,7 @@
             <DataTemplate x:DataType="vm:DataTableVm">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                 <CheckBox IsChecked="{Binding Selected}" MinWidth="0"/>
-                <StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Classes="muted" Classes.danger="{Binding HasError}" Text="{Binding Result}" TextWrapping="Wrap" IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel>
+                <StackPanel Grid.Column="1"><v:ObjectName Key="{Binding Key}"/><TextBlock Classes="muted" Classes.danger="{Binding HasError}" Text="{Binding Result}" TextWrapping="Wrap" IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/></StackPanel>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>

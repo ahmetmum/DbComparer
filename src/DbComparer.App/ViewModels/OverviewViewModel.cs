@@ -14,7 +14,10 @@ public sealed record StatusCell(string Text, CellTone Tone)
     public bool IsBad => Tone == CellTone.Bad;
     public bool IsMid => Tone == CellTone.Mid;
 }
-public sealed record MatrixRow(string Kind, string Name, IReadOnlyList<StatusCell> Cells);
+public sealed record MatrixRow(string Kind, string Name, IReadOnlyList<StatusCell> Cells)
+{
+    public ObjectKey? Key { get; init; }
+}
 public sealed record EnvironmentCard(EnvironmentVm Env, string Text, bool IsSame, bool IsError);
 /// <summary>Akıştaki bir ortam. Result null: referansın kendisi ya da henüz karşılaştırılmadı.</summary>
 public sealed record StageVm(EnvironmentVm Env, bool IsFirst, bool IsReference, EnvironmentCard? Result)
@@ -102,7 +105,7 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
                     DiffState.OnlyInSource => new StatusCell(L.T("yok"), CellTone.Bad),
                     DiffState.OnlyInTarget => new StatusCell(L.T("yalnızca burada"), CellTone.Mid),
                     _ => new StatusCell(L.F($"{d.Changes.Count} fark"), CellTone.Mid),
-                })]))];
+                })]) { Key = k })];
         Summary = Rows.Count == 0 ? L.F($"Okunabilen tüm ortamlar {source.Name} ile aynı.") : L.F($"Referans: {source.Name} · en az bir ortamda farklı {Rows.Count} nesne");
         main.Status = L.T("Ortam özeti hazır");
     }
@@ -119,7 +122,8 @@ public sealed partial class OverviewViewModel(MainViewModel main) : ObservableOb
 public sealed class DriftVm(string environment, ObjectDiff diff)
 {
     public string Environment => environment;
-    public string Name => diff.Key.ToString();
+    public ObjectKey Key => diff.Key;
+    public string Name => Key.ToString();
     public string Kind => Texts.Kind(diff.Key.Kind);
     public string State => diff.State switch { DiffState.OnlyInTarget => L.T("Elle eklenmiş"), DiffState.OnlyInSource => L.T("Elle silinmiş"), _ => L.T("Elle değiştirilmiş") };
     public bool IsAdded => diff.State == DiffState.OnlyInTarget;

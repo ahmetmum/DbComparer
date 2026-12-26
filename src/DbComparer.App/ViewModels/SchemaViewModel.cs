@@ -66,7 +66,8 @@ public sealed partial class DiffVm : ObservableObject
         (Diff, _owner) = (diff, owner);
         Changes = [.. diff.Changes.Select(c => new ChangeVm(c, this))];
     }
-    public string Name => Diff.Key.ToString();
+    public ObjectKey Key => Diff.Key;
+    public string Name => Key.ToString();
     public string Kind => Texts.Kind(Diff.Key.Kind);
     public string State => Texts.State(Diff.State);
     public bool IsNew => Diff.State == DiffState.OnlyInSource;
