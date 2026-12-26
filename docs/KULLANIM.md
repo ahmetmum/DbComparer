@@ -1,11 +1,11 @@
 # Kullanım kılavuzu
 
 ## 1. Workspace ve ortamlar
-**Yeni workspace** ile bir ad ve veritabanı motoru seç. Bir workspace'teki tüm ortamlar aynı motoru kullanır. Soldaki **Ekle** ile bağlantıları gir ve **Bağlantıyı dene** ile kontrol et.
+**Yeni workspace** ile bir ad ve veritabanı motoru seç. Bir workspace'teki tüm ortamlar aynı motoru kullanır; motorun simgesi üst çubukta ve her ortamın yanında görünür, köşesindeki nokta ortamın rengidir. Soldaki **Ekle** ile bağlantıları gir ve **Bağlantıyı dene** ile kontrol et.
 
 Bilgileri kaydedince ortam keşfedilir: sunucu sürümü, boyut, tablo sayısı, kullanıcı, yetkiler ve EF geçmişinin varlığı okunur. Özet, ortam listesinde ve akış kartında görünür; ayrıntı için üzerine gel. Sonradan yenilemek için ortamın **⋯ → Keşfet** menüsünü kullan. Sunucu sürümleri farklıysa ortam özetinde uyarı çıkar.
 
-Nesne listelerinde ad önündeki renkli etiket türü gösterir: TABLE, VIEW, MVIEW (materialized view), SP (prosedür), FUNC, TRIG, SEQ, TYPE, SCHEMA, ROLE, EXT, GRANT (yetki). Şema adı soluk, nesne adı koyu yazılır.
+Nesne listelerinde ad önündeki renkli etiket türü gösterir: TABLE, VIEW, MVIEW (materialized view), SP (prosedür), FUNC, PKG ve BODY (Oracle paketi ve gövdesi), TRIG, SEQ, TYPE, SCHEMA, ROLE, EXT, GRANT (yetki). Şema adı soluk, nesne adı koyu yazılır.
 
 Ortamlar adlarına göre **dev → test → qa → prod** sırasına dizilir ve renklendirilir. `uat`, `staging` ve `preprod` da qa aşamasına girer. Canlı ortamda **Prod ortamı** kutusunu mutlaka işaretle: yazma onayını adın değil bu kutu açar.
 
@@ -83,7 +83,7 @@ Silinecek satırlar seçili gelmez.
 
 Uygulamadan önce geri alma dosyası kaydedilir. İşlem tek transaction'dır; hata olursa tümü geri alınır. Tek istisna, PostgreSQL enum'larına eklenen değerlerdir: onlar önce ve ayrı kaydedilir.
 
-**MySQL / MariaDB farklıdır:** bu sunucular yapısal değişiklikleri geri alamaz. Şema aktarımı ortada hata verirse önceki ifadeler kalır; uygulama kaçının uygulandığını söyler ve geri alma dosyasını yine hazırlar. Veri aktarımı orada da tek işlemdir.
+**MySQL, MariaDB ve Oracle farklıdır:** bu sunucular yapısal değişiklikleri geri alamaz. Şema aktarımı ortada hata verirse önceki ifadeler kalır; uygulama kaçının uygulandığını söyler ve geri alma dosyasını yine hazırlar. Veri aktarımı orada da tek işlemdir.
 
 > Şema geri alma dosyası yapıyı geri getirir, silinen veriyi getirmez. Veri geri alma dosyası gerçek satırları içerir; paylaşırken dikkat et. Prod'a aktarmadan önce veritabanının yedeğini al.
 
@@ -105,6 +105,9 @@ Migration'ların bulunduğu proje klasörünü seç. API ya da Web projen ayrıy
 - **Uyarı olarak listelenir:** RLS politikaları, aggregate'ler, CLR ve şifreli modüller, XML/spatial index'ler.
 - **Karşılaştırılmaz:** açıklamalar (MySQL kolon açıklamaları hariç), nesne sahipliği, synonym.
 - **MySQL / MariaDB:** kullanıcı yetkileri, event'ler, tablo motoru ve bölümlenmiş tablolar aktarılmaz. View ve prosedürlerin DEFINER bilgisi taşınmaz; aktaran kullanıcı sahip olur.
+- **Oracle:** tek şema karşılaştırılır; ortam bilgilerindeki **Şema** boşsa kullanıcının kendi şemasıdır. Şema adı ortamlar arasında farklı olabilir. Yetkiler, synonym'ler, tablespace ve depolama ayarları aktarılmaz; bölümlenmiş, IOT, cluster ve external tablolar yalnızca uyarı olarak görünür.
+- **Oracle'da kolon tipi:** dolu kolonun tipi değişiyor ya da daralıyorsa veri yeni kolona kopyalanır ve kolon tablonun sonuna geçer; önizlemede uyarı çıkar.
+- **Oracle'da `GENERATED ALWAYS` identity:** bu tablolara satır eklenemez; önce kolonu `BY DEFAULT` yap.
 
 ## Sık karşılaşılan durumlar
 | Durum | Çözüm |

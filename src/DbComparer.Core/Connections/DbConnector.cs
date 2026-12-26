@@ -141,10 +141,13 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
         await using var cmd = c.CreateCommand();
         cmd.CommandText = sql;
         cmd.CommandTimeout = 0;
+        var sqlStart = DateTime.UtcNow;
         if (cmd is OracleCommand o) o.InitialLONGFetchSize = -1; // varsayılan değer ve view metinleri LONG kolondadır
         await using var r = await cmd.ExecuteReaderAsync(ct);
+        var sqlLog = System.Diagnostics.Stopwatch.StartNew();
         var row = new Row(r);
         while (await r.ReadAsync(ct)) onRow(row);
+        if (Environment.GetEnvironmentVariable("DBCT_SQL_LOG") is { } lf) lock (typeof(Row)) File.AppendAllText(lf, $"{(DateTime.UtcNow - sqlStart).TotalMilliseconds:0} {sqlLog.ElapsedMilliseconds} {string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))[..Math.Min(90, string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Length)]}\n");
     }
 }
 

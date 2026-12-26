@@ -70,7 +70,7 @@ public class DataTests(ITestOutputHelper log)
     const string OraDev = """
         INSERT INTO parent VALUES (1,'bir'),(2,'iki'),(50,'elli'),(0,'sifir');
         INSERT INTO child (code,parent_id,n,m,f,f4,ts,lt,d,b,r,t,nt,nv,x,iv,ym) VALUES ('ı',1,1.5,-0.25,0.1,0.1,TIMESTAMP '2026-03-29 03:30:00.123456 +03:00',TIMESTAMP '2026-01-02 03:04:05.123456789',TO_DATE('2026-12-31 23:59:58','YYYY-MM-DD HH24:MI:SS'),HEXTORAW('00FF27'),HEXTORAW('AB'),NULL,N'😀',UNISTR('\\011F \\20AC \\005C '' x'),XMLTYPE('<a b="it''s">1</a>'),INTERVAL '-1 02:03:04.5' DAY TO SECOND,INTERVAL '3-2' YEAR TO MONTH);
-        INSERT INTO child (code,parent_id,n,m,f,f4,b,t,nv) VALUES ('İ',2,1E125,1234567890123456789012345678.0123456789,1.7976931348623157E+308,-1.5e10,EMPTY_BLOB(),EMPTY_CLOB(),NULL);
+        INSERT INTO child (code,parent_id,n,m,f,f4,b,t,nv) VALUES ('İ',2,1E125,1234567890123456789012345678.0123456789,1.7976931348623157E+308d,-1.5e10f,EMPTY_BLOB(),EMPTY_CLOB(),NULL);
         INSERT INTO child (code,parent_id,t) VALUES ('z''; DROP TABLE x; --',50,'satır1' || CHR(10) || '/' || CHR(10) || 'son;' || CHR(13) || CHR(10) || '&x');
         INSERT INTO child (code,parent_id) VALUES ('😀',1),('ﬀ',1),('A',1),('a',1);
         INSERT INTO node VALUES (9,NULL),(1,9),(5,1);

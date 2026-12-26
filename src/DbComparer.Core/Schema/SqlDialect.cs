@@ -118,7 +118,14 @@ public abstract partial class SqlDialect
 
         public override string? ReplaceSql(ScriptObject s, ScriptObject t) =>
             s.Kind is ObjectKind.View or ObjectKind.Function or ObjectKind.Procedure or ObjectKind.Package or ObjectKind.PackageBody ? "CREATE OR REPLACE" + s.Definition["CREATE".Length..]
-            : s.Kind == ObjectKind.Sequence ? "ALTER" + s.Definition["CREATE".Length..] : null;
+            : s.Kind == ObjectKind.Sequence ? AlterSequence(s, t) : null;
+
+        /// <summary>Değişmeyen MINVALUE bile yazılırsa Oracle onu sayacın yeriyle karşılaştırıp reddedebilir (ORA-04007).</summary>
+        static string AlterSequence(ScriptObject s, ScriptObject t)
+        {
+            static string[] Parts(string d) => [.. System.Text.RegularExpressions.Regex.Matches(d[(d.LastIndexOf('"') + 1)..], @"INCREMENT BY \S+|M(?:IN|AX)VALUE \S+|CACHE \d+|\w+").Select(m => m.Value)];
+            return $"ALTER SEQUENCE {Oracle.Quote(s.Name)} {string.Join(' ', Parts(s.Definition).Except(Parts(t.Definition)))}";
+        }
     }
 
     sealed partial class MsDialect : SqlDialect

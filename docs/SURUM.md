@@ -1,10 +1,6 @@
-## 0.2.0
-- **MySQL ve MariaDB** desteği
-- **Şema anlık görüntüsü:** şemayı dosyaya al, sonradan karşılaştır
-- **Yeniden adlandırma** tanınır, veri korunur
-- **Maskeleme:** prod'dan dev'e taşırken kişisel veri sahte değerle değişir
-- **HTML rapor** ve **zamanlanmış kontrol**
-- Dokümanlar HTML olarak da var; uygulamada workspace menüsünden açılır
+## 0.3.0
+- **Oracle** desteği (12.2 ve üstü): şema, veri, paketler, yeniden adlandırma, maskeleme, anlık görüntü. İstemci kurmak gerekmez.
+- **Her veritabanının kendi simgesi:** PostgreSQL, SQL Server, MySQL, MariaDB ve Oracle; üst çubukta, ortam listesinde ve akış kartlarında
 
 **Windows 10/11 (x64)** için `DbComparer-…-setup.exe` dosyasını indirip çalıştır. .NET kurman ya da yönetici izni vermen gerekmez. Kurulumsuz kullanmak için zip dosyasını aç ve `DbComparer.exe`'yi çalıştır.
 

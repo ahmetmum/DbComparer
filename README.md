@@ -1,6 +1,8 @@
 # DbComparer
 
-Bir uygulamanın **dev → test → qa → prod** veritabanlarını karşılaştıran masaüstü uygulaması. Şema ve veri farklarını gösterir; seçtiklerini önizleme ve onaydan sonra istediğin yönde aktarır. PostgreSQL, SQL Server, MySQL ve MariaDB destekler.
+Bir uygulamanın **dev → test → qa → prod** veritabanlarını karşılaştıran masaüstü uygulaması. Şema ve veri farklarını gösterir; seçtiklerini önizleme ve onaydan sonra istediğin yönde aktarır. PostgreSQL, SQL Server, MySQL, MariaDB ve Oracle destekler.
+
+<img src="docs/img/db-postgresql.svg" width="28" alt="PostgreSQL"> <img src="docs/img/db-sqlserver.svg" width="28" alt="SQL Server"> <img src="docs/img/db-mysql.svg" width="28" alt="MySQL"> <img src="docs/img/db-mariadb.svg" width="28" alt="MariaDB"> <img src="docs/img/db-oracle.svg" width="28" alt="Oracle">
 
 ![Ortam akışı](docs/img/akis.png)
 
@@ -16,7 +18,7 @@ Aynı dokümanlar HTML olarak [docs/html](docs/html) klasöründe ve kurulumun i
 
 ## Neler yapar
 - **Ortam özeti:** tüm ortamların kaynağa göre durumu tek ekranda.
-- **Şema aktarımı:** tablo, index, kısıt, view, fonksiyon, prosedür, trigger, sequence, tip, rol ve yetkiler.
+- **Şema aktarımı:** tablo, index, kısıt, view, fonksiyon, prosedür, trigger, sequence, tip, Oracle paketi, rol ve yetkiler.
 - **Veri aktarımı:** seçilen tablolarda satır satır fark; ekleme, güncelleme, silme.
 - **Yeniden adlandırmayı tanır:** adı değişen kolon silinip eklenmez, veri korunur.
 - **Maskeleme:** prod'dan dev'e taşırken e-posta, ad, telefon gibi alanlar sahte değerle değişir.
@@ -35,11 +37,11 @@ dotnet run --project src/DbComparer.App
 tests\run-tests.ps1                                  # motorlar
 tests\run-tests.ps1 -Project DbComparer.UiTests      # arayüz, görünmez pencerede
 ```
-Testler geçici bir PostgreSQL kümesi ve LocalDB örneği açıp siler; var olan veritabanlarına dokunmaz. EF testleri `dotnet-ef` aracını kullanır. MySQL ve MariaDB testleri her gönderimde GitHub Actions'ta gerçek sunucularla koşar.
+Testler geçici bir PostgreSQL kümesi ve LocalDB örneği açıp siler; var olan veritabanlarına dokunmaz. EF testleri `dotnet-ef` aracını kullanır. MySQL, MariaDB ve Oracle testleri her gönderimde GitHub Actions'ta gerçek sunucularla koşar.
 
 Dokümanlar değişince HTML'lerini `docs\build.ps1` üretir.
 
-Yeni sürüm: `git tag v0.3.0` ve `git push origin v0.3.0`. GitHub Actions kurulum dosyasını üretir, kurup açarak dener ve Releases'a koyar.
+Yeni sürüm: `git tag v0.4.0` ve `git push origin v0.4.0`. GitHub Actions kurulum dosyasını üretir, kurup açarak dener ve Releases'a koyar.
 
 ## Lisans
-[MIT](LICENSE)
+[MIT](LICENSE). Veritabanı simgeleri bu uygulama için çizildi, üreticilerin logoları değildir; adlar ve markalar sahiplerine aittir. Oracle sürücüsü (`Oracle.ManagedDataAccess.Core`) kendi [Oracle lisansıyla](https://www.oracle.com/downloads/licenses/oracle-free-license.html) dağıtılır.
