@@ -359,6 +359,7 @@ public class AppFlowTests
             await vm.OpenSettings();
             Assert.DoesNotContain(Directory.GetFiles(home), f => File.ReadAllText(f).Contains("gizli-anahtar")); // anahtar açık yazılmaz
             Assert.True(new MainViewModel(d).Ai.IsConfigured); // yeniden açılışta hatırlanır
+            Assert.Equal(PasswordStore.CanPersist ? "gizli-anahtar" : null, new PasswordStore().Get(AiSettings.KeyId));
 
             llm.Reply = _ => (200, FakeLlm.Answer("Sunucuya ulaşılamıyor; adres ya da port yanlış olabilir.\n1. Sunucunun açık olduğunu denetle.\n2. Ortam ayarındaki portu kontrol et.\n3. Güvenlik duvarında bu porta izin ver."));
             await vm.Run("Ortamlar okunuyor…", _ => throw new InvalidOperationException("Failed to connect to 10.0.0.5:5432"));
@@ -393,7 +394,8 @@ public class AppFlowTests
 
             d.OnSettings = _ => Task.FromResult<SettingsAnswer?>(new("tr", new(), new(), null));
             await vm.OpenSettings();
-            Assert.Equal("{}", File.ReadAllText(Path.Combine(home, "secrets.json"))); // adres boşalınca anahtar da silinir
+            Assert.Null(vm.Passwords.Get(AiSettings.KeyId)); // adres boşalınca anahtar da silinir
+            Assert.False(new PasswordStore().IsPersisted(AiSettings.KeyId));
             await vm.Run("iş", _ => throw new InvalidOperationException("bozuk"));
             Assert.Null(d.Explain);
             return true;

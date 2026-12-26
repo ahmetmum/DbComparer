@@ -530,5 +530,6 @@
   "Seç…": "Browse…",
   "Workspace klasörü": "Workspace folder",
   "Yeni workspace'ler buraya kaydedilir, dosya açma penceresi burada başlar ve klasördekiler menüde listelenir. Var olan dosyalar taşınmaz.": "New workspaces are saved here, the open dialog starts here, and the workspaces in the folder are listed in the menu. Existing files are not moved.",
-  "Bu klasör yok ya da ulaşılamıyor.": "This folder does not exist or cannot be reached."
+  "Bu klasör yok ya da ulaşılamıyor.": "This folder does not exist or cannot be reached.",
+  "Bu işletim sisteminde anahtar diske yazılmaz, uygulama kapanınca unutulur. Yapay zekâyı kapatmak için adresi boşalt.": "On this operating system the key is not written to disk and is forgotten when the app closes. Clear the address to turn AI off."
 }

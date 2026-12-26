@@ -147,7 +147,8 @@ public sealed class WindowDialogs(Window owner) : IDialogs
             Note(L.T("Yeni workspace'ler buraya kaydedilir, dosya açma penceresi burada başlar ve klasördekiler menüde listelenir. Var olan dosyalar taşınmaz.")),
             head, Note(L.T("Adres girersen hatalar açıklanır, aktarımdan önce yapılacak işin özeti çıkarılır. OpenAI uyumlu her sunucu olur. Tablo ve kolon adları, yapısal SQL ve hata metni bu adrese gönderilir; satır değerleri ayıklanır.")),
             Label(L.T("Adres")), url, Label("Model"), model, models, Label(L.T("API anahtarı")), key,
-            Note(L.T("Anahtar Windows hesabınla şifrelenir, workspace dosyasına yazılmaz. Yapay zekâyı kapatmak için adresi boşalt.")),
+            Note(PasswordStore.CanPersist ? L.T("Anahtar Windows hesabınla şifrelenir, workspace dosyasına yazılmaz. Yapay zekâyı kapatmak için adresi boşalt.")
+                : L.T("Bu işletim sisteminde anahtar diske yazılmaz, uygulama kapanınca unutulur. Yapay zekâyı kapatmak için adresi boşalt.")),
             trust, info, Buttons(tst, no, ok)), 500);
 
         pick.Click += async (_, _) =>

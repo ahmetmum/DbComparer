@@ -126,7 +126,7 @@ Bir klasör seçersen yeni workspace'ler sorulmadan oraya kaydedilir, **Dosya a�
 Şirket içindeki vLLM, Ollama, LM Studio ya da LiteLLM gibi OpenAI uyumlu her sunucu olur.
 
 1. **Adres:** ör. `http://llm-sunucu:8000/v1`. Yalnızca sunucuyu yazarsan `/v1` eklenir.
-2. **API anahtarı:** sunucu istemiyorsa boş bırak.
+2. **API anahtarı:** sunucu istemiyorsa boş bırak. Windows'ta şifreli saklanır; macOS ve Linux'ta uygulama kapanınca unutulur.
 3. **Bağlantıyı dene**'ye bas, listeden modeli seç ve kaydet.
 
 Ayarlıyken iki yerde devreye girer:
