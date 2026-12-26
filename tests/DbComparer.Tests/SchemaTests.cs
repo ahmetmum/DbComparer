@@ -21,7 +21,7 @@ public class SchemaTests(ITestOutputHelper log)
     static async Task<List<string>> Remaining(TestDb source, TestDb target)
     {
         var cmp = SchemaComparer.Compare(await source.SchemaAsync(), await target.SchemaAsync());
-        return [.. cmp.Diffs.SelectMany(d => d.Changes.Select(c => $"{d.Key.Kind} {d.Key}: {c.Type} {c.Description}{(c.Type == ChangeType.ReplaceObject ? $"\n<{c.SourceObject!.Definition}>\n<{c.TargetObject!.Definition}>" : "")}"))];
+        return [.. cmp.Diffs.SelectMany(d => d.Changes.Select(c => $"{d.Key.Kind} {d.Key}: {c.Type} {c.Description}{(c.Type == ChangeType.ReplaceObject ? $"\n<{d.SourceObject!.Definition}>\n<{d.TargetObject!.Definition}>" : "")}"))];
     }
 
     [DbTheory, ClassData(typeof(Engines))]
