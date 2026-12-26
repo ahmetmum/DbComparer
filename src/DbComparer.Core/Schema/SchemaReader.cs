@@ -12,7 +12,8 @@ public static class SchemaReader
         {
             DbEngine.PostgreSql => await PgSchemaReader.ReadAsync(c, ct),
             DbEngine.SqlServer => await MsSchemaReader.ReadAsync(c, ct),
-            _ => await MySchemaReader.ReadAsync(c, ct),
+            DbEngine.MySql => await MySchemaReader.ReadAsync(c, ct),
+            _ => await OraSchemaReader.ReadAsync(c, ct),
         };
     }
 }

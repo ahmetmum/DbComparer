@@ -35,7 +35,7 @@ public sealed class TableDataDiff
     public int Count(DiffState s) => Rows.Count(r => r.State == s);
 }
 
-public static class DataComparer
+public static partial class DataComparer
 {
     static readonly HashSet<string> MyUnsupported = ["geometry", "point", "linestring", "polygon", "multipoint", "multilinestring", "multipolygon", "geomcollection", "geometrycollection", "vector"];
     static readonly HashSet<string> MsUnsupported = ["timestamp", "rowversion", "geography", "geometry", "sql_variant", "image"];
@@ -84,7 +84,7 @@ public static class DataComparer
             if (!inKey && ignored?.Contains(c.Name) == true) continue;
             if (!src.Remove(c.Name, out var s)) { notes.Add(L.F($"'{c.Name}' yalnızca hedefte var, atlandı")); continue; }
             if (c.Generated != null || s.Generated != null) continue;
-            if (engine == DbEngine.SqlServer && MsUnsupported.Contains(c.Type) || engine == DbEngine.MySql && MyUnsupported.Contains(c.Type)) { notes.Add(L.F($"'{c.Name}' ({c.Type}) karşılaştırılamıyor, atlandı")); continue; }
+            if (engine == DbEngine.SqlServer && MsUnsupported.Contains(c.Type) || engine == DbEngine.MySql && MyUnsupported.Contains(c.Type) || engine == DbEngine.Oracle && !OracleData.CanCompare(c.Type)) { notes.Add(L.F($"'{c.Name}' ({c.Type}) karşılaştırılamıyor, atlandı")); continue; }
             cols.Add(c);
         }
         foreach (var s in src.Keys) notes.Add(L.F($"'{s}' yalnızca kaynakta var, atlandı (önce şemayı aktar)"));
@@ -150,7 +150,8 @@ public static class DataComparer
 
     static string TrimScale(string s) => s.Contains('.') ? s.TrimEnd('0').TrimEnd('.') : s;
 
-    static bool IsInteger(string type) => type is "smallint" or "integer" or "bigint" or "int" or "tinyint" or "mediumint" or "int unsigned" or "smallint unsigned" or "mediumint unsigned" or "tinyint unsigned" or "tinyint(1)";
+    static bool IsInteger(string type) => type is "smallint" or "integer" or "bigint" or "int" or "tinyint" or "mediumint" or "int unsigned" or "smallint unsigned" or "mediumint unsigned" or "tinyint unsigned" or "tinyint(1)" || OraInteger().IsMatch(type);
+    [System.Text.RegularExpressions.GeneratedRegex(@"^NUMBER\((\d+|\*,0)\)$")] private static partial System.Text.RegularExpressions.Regex OraInteger();
 
     static string BuildSelect(DbEngine engine, DataTableSpec spec, TableDef side, bool[] integerKeys)
     {
@@ -159,9 +160,10 @@ public static class DataComparer
         // 't.' şart: PostgreSQL yalın adı, metne çevrilmiş çıktı kolonu sayar ve sayıları metin gibi sıralar.
         // Sıralama iki sunucunun collation'ından bağımsız, C# tarafıyla birebir aynı olmalı.
         string Order(string k, int i) => integerKeys[i] ? $"t.{d.Quote(k)}"
+            : engine == DbEngine.Oracle ? OracleData.Order($"t.{d.Quote(k)}", types[k])
             : engine == DbEngine.MySql ? $"CAST({MyText($"t.{d.Quote(k)}", types[k])} AS BINARY)" // UTF-8 bayt sırası = kod noktası sırası
             : engine == DbEngine.PostgreSql ? $"t.{d.Quote(k)}::text COLLATE \"C\"" : $"{MsText($"t.{d.Quote(k)}", types[k])} COLLATE Latin1_General_BIN2";
-        var cols = spec.Columns.Select(c => engine == DbEngine.PostgreSql ? $"{d.Quote(c.Name)}::text" : engine == DbEngine.MySql ? MyText(d.Quote(c.Name), types[c.Name]) : MsText(d.Quote(c.Name), types[c.Name]));
+        var cols = spec.Columns.Select(c => engine == DbEngine.PostgreSql ? $"{d.Quote(c.Name)}::text" : engine == DbEngine.MySql ? MyText(d.Quote(c.Name), types[c.Name]) : engine == DbEngine.Oracle ? OracleData.Select($"t.{d.Quote(c.Name)}", types[c.Name]) : MsText(d.Quote(c.Name), types[c.Name]));
         return $"SELECT {string.Join(", ", cols)} FROM {d.Name(side)} t"
                + (spec.Where is { } w ? $" WHERE (\n{w}\n)" : "")
                + $" ORDER BY {string.Join(", ", spec.KeyColumns.Select(Order))}";
@@ -209,7 +211,7 @@ public static class DataComparer
             for (var i = 0; i < idx.Length; i++)
             {
                 var (x, y) = (a[idx[i]]!, b[idx[i]]!);
-                var c = integer[i] ? long.Parse(x).CompareTo(long.Parse(y))
+                var c = integer[i] ? x.Length < 19 && y.Length < 19 ? long.Parse(x).CompareTo(long.Parse(y)) : Int128.Parse(x).CompareTo(Int128.Parse(y)) // NUMBER(38), bigint unsigned
                     : engine != DbEngine.SqlServer ? CodePoint(x, y) : string.CompareOrdinal(x, y);
                 if (c != 0) return c;
             }
@@ -260,7 +262,8 @@ public static class DataComparer
                 if (k.Engine == DbEngine.PostgreSql) await DbConnector.ExecAsync(c, tx, "SET TRANSACTION READ ONLY", ct);
                 var cmd = c.CreateCommand();
                 cmd.CommandText = sql;
-                cmd.Transaction = tx;
+                if (cmd is Oracle.ManagedDataAccess.Client.OracleCommand o) (o.InitialLOBFetchSize, o.FetchSize) = (-1, 4 << 20);
+                else cmd.Transaction = tx;
                 cmd.CommandTimeout = 0;
                 return new(c, tx, cmd, await cmd.ExecuteReaderAsync(CommandBehavior.SequentialAccess, ct), spec, cmp, side);
             }
@@ -271,7 +274,8 @@ public static class DataComparer
         {
             if (!await _r.ReadAsync(ct)) return null;
             var row = new string?[_r.FieldCount];
-            for (var i = 0; i < row.Length; i++) row[i] = await _r.IsDBNullAsync(i, ct) ? null : _r.GetString(i);
+            for (var i = 0; i < row.Length; i++) row[i] = await _r.IsDBNullAsync(i, ct) ? null : _cmd is not Oracle.ManagedDataAccess.Client.OracleCommand ? _r.GetString(i)
+                : _r.GetValue(i) switch { byte[] b => System.Convert.ToHexString(b), var v => (string)v };
             _cmp.RequireKey(row, _side);
             if (_prev != null)
             {

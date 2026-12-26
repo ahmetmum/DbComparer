@@ -7,7 +7,7 @@ namespace DbComparer.Tests;
 public class SchemaTests(ITestOutputHelper log)
 {
     static string Sql(DbEngine e, string which) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{e switch { DbEngine.PostgreSql => "pg", DbEngine.SqlServer => "ms", _ => "my" }}_{which}.sql"));
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{e switch { DbEngine.PostgreSql => "pg", DbEngine.SqlServer => "ms", DbEngine.Oracle => "ora", _ => "my" }}_{which}.sql"));
 
     async Task Deploy(TestDb source, TestDb target, bool includeDrops)
     {
@@ -40,7 +40,7 @@ public class SchemaTests(ITestOutputHelper log)
         await using var test = await TestDb.CreateAsync(e, Sql(e, "test"));
         await Deploy(dev, test, true);
         Assert.Empty(await Remaining(dev, test));
-        Assert.Equal("1", await test.ScalarAsync(e == DbEngine.MySql ? "SELECT COUNT(*) FROM type_change WHERE Code = 'abc' AND Amount = 5 AND Dbl = 10" : e == DbEngine.PostgreSql ? "SELECT count(*) FROM public.type_change WHERE code = 42 AND amount = 3"
+        Assert.Equal("1", await test.ScalarAsync(e == DbEngine.Oracle ? "SELECT COUNT(*) FROM type_change WHERE Code = 'abc' AND Amount = 5 AND Dbl = 10 AND Kind = '7'" : e == DbEngine.MySql ? "SELECT COUNT(*) FROM type_change WHERE Code = 'abc' AND Amount = 5 AND Dbl = 10" : e == DbEngine.PostgreSql ? "SELECT count(*) FROM public.type_change WHERE code = 42 AND amount = 3"
             : "SELECT COUNT(*) FROM dbo.TypeChange WHERE Code = N'abc' AND Amount = 5 AND Dbl = 10"));
     }
 
@@ -72,10 +72,11 @@ public class SchemaTests(ITestOutputHelper log)
     [DbTheory, ClassData(typeof(Engines))]
     public async Task Hata_olursa_hicbir_degisiklik_kalmaz(DbEngine e)
     {
-        await using var a = await TestDb.CreateAsync(e, "CREATE TABLE t1 (id int PRIMARY KEY); CREATE TABLE t2 (id int PRIMARY KEY, x int NOT NULL)" + (e == DbEngine.MySql ? "; CREATE TABLE t3 (id int PRIMARY KEY CHECK (id > 5))" : ""));
-        await using var b = await TestDb.CreateAsync(e, "CREATE TABLE t2 (id int PRIMARY KEY); INSERT INTO t2 VALUES (1)" + (e == DbEngine.MySql ? "; CREATE TABLE t3 (id int PRIMARY KEY); INSERT INTO t3 VALUES (1)" : ""));
+        var noRollback = e is DbEngine.MySql or DbEngine.Oracle;
+        await using var a = await TestDb.CreateAsync(e, "CREATE TABLE t1 (id int PRIMARY KEY); CREATE TABLE t2 (id int PRIMARY KEY, x int NOT NULL)" + (noRollback ? "; CREATE TABLE t3 (id int PRIMARY KEY CHECK (id > 5))" : ""));
+        await using var b = await TestDb.CreateAsync(e, "CREATE TABLE t2 (id int PRIMARY KEY); INSERT INTO t2 VALUES (1)" + (noRollback ? "; CREATE TABLE t3 (id int PRIMARY KEY); INSERT INTO t3 VALUES (1)" : ""));
         var error = await Assert.ThrowsAsync<DeployException>(() => Deploy(a, b, false));
-        if (e == DbEngine.MySql) Assert.Contains("MySQL", error.Message); // geri alamaz ama bunu söyler
+        if (noRollback) Assert.Contains($"{SqlDialect.EngineName(e)} yapısal", error.Message); // geri alamaz ama bunu söyler
         else Assert.Single((await b.SchemaAsync()).Tables);
     }
 
@@ -94,9 +95,9 @@ public class SchemaTests(ITestOutputHelper log)
         await using var b = await TestDb.CreateAsync(e, "CREATE TABLE p (id int NOT NULL, tenant int NOT NULL, CONSTRAINT pk_p PRIMARY KEY (id)); CREATE TABLE c (id int PRIMARY KEY, p int, CONSTRAINT fk_c FOREIGN KEY (p) REFERENCES p(id))");
         var cmp = SchemaComparer.Compare(await a.SchemaAsync(), await b.SchemaAsync());
         var script = SchemaScriptBuilder.Build(cmp);
-        Assert.Contains(script.Warnings, w => w.Contains("fk_c"));
+        Assert.Contains(script.Warnings, w => w.Contains("fk_c", StringComparison.OrdinalIgnoreCase));
         await Assert.ThrowsAsync<DeployException>(() => script.ExecuteAsync(b.K));
-        if (e != DbEngine.MySql) Assert.Contains((await b.SchemaAsync()).FindTable(TestDb.Prefix(e).TrimEnd('.'), "c")!.Constraints, k => k.Name == "fk_c");
+        if (e is not (DbEngine.MySql or DbEngine.Oracle)) Assert.Contains((await b.SchemaAsync()).FindTable(TestDb.Prefix(e).TrimEnd('.'), "c")!.Constraints, k => k.Name == "fk_c");
         await Deploy(a, b, true);
         Assert.Empty(await Remaining(a, b));
     }

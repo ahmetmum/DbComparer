@@ -36,7 +36,7 @@ public sealed partial class EnvironmentVm(EnvironmentConfig config) : Observable
             : Has("test") ? Stage.Test
             : Has("dev", "local", "geliştirme", "gelistirme") ? Stage.Dev : Stage.Other;
     }
-    public string Address => Config.SnapshotFile is { } f ? L.F($"Anlık görüntü · {Path.GetFileName(f)}") : $"{Config.Host}{(Config.Port is { } p ? $":{p}" : "")} / {Config.Database}";
+    public string Address => Config.SnapshotFile is { } f ? L.F($"Anlık görüntü · {Path.GetFileName(f)}") : $"{Config.Host}{(Config.Port is { } p ? $":{p}" : "")} / {Config.Database}{(Config.Schema is { } s ? $" / {s}" : "")}";
     public override string ToString() => Name;
     public void Update(EnvironmentConfig c) { (Config, Info, DiscoveryError) = (c, null, null); OnPropertyChanged(string.Empty); }
 

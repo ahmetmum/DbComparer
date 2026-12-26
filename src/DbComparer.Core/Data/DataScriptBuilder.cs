@@ -16,6 +16,7 @@ public static class DataScriptBuilder
         var d = SqlDialect.For(target.Engine);
         var pg = target.Engine == DbEngine.PostgreSql;
         var my = target.Engine == DbEngine.MySql;
+        var ora = target.Engine == DbEngine.Oracle;
         var list = tables.Select(t => new Work(t, [.. t.Rows.Where(r => r.Selected)], reverse)).Where(w => w.Rows.Count > 0).ToList();
         var warnings = new List<string>();
         var sql = new List<DeployStatement>();
@@ -28,11 +29,19 @@ public static class DataScriptBuilder
                    select (t, k)).ToList();
         foreach (var (t, k) in fks)
             if (k.Cascades && byKey.TryGetValue(Ref(k), out var p) && p.Deletes.Any())
-                if (pg || !deferForeignKeys)
+                if (pg || ora || !deferForeignKeys)
                     warnings.Add(L.F($"{Ref(k)} satırlarını silmek, '{k.Name}' üzerinden {t.Key} tablosunda da silme/güncelleme yapar (CASCADE)."));
 
         // Üst tablo önce
         var order = SchemaScriptBuilder.Topo(byKey.Keys, k => fks.Where(f => f.t.Key == k).Select(f => Ref(f.k))).Select(k => byKey[k]).ToList();
+
+        if (ora)
+        {
+            var post = new List<string>();
+            foreach (var w in order) _ = SwappedUniques(w, d, pg, target, warnings).Count(); // yalnızca uyarır
+            OracleData.Build(target, order, fks, sql, post, warnings);
+            return new(target.Engine, sql, warnings) { PostStatements = post };
+        }
 
         if (deferForeignKeys && my) sql.Add(new("SET foreign_key_checks=0"));
         else if (deferForeignKeys)
@@ -76,7 +85,7 @@ public static class DataScriptBuilder
         return new(target.Engine, sql, warnings);
     }
 
-    sealed class Work(TableDataDiff diff, List<RowDiff> rows, bool reverse)
+    internal sealed class Work(TableDataDiff diff, List<RowDiff> rows, bool reverse)
     {
         public TableDataDiff Diff => diff;
         public List<RowDiff> Rows => rows;
@@ -97,10 +106,10 @@ public static class DataScriptBuilder
         // SQL Server'da silmek yerine index'i devre dışı bırakırız: sistemin verdiği kısıt adı değişmez.
         // (Clustered index devre dışı kalırsa tablo okunamaz, o yüzden hariç.)
         (string, string) Ms(string name) => ($"ALTER INDEX {d.Quote(name)} ON {d.Name(t)} DISABLE", $"ALTER INDEX {d.Quote(name)} ON {d.Name(t)} REBUILD");
-        var my = d == SqlDialect.MySql;
-        var candidates = t.Constraints.Where(k => k is { Kind: ConstraintKind.Unique, Deferrable: false } && (pg || k.Definition.Contains("NONCLUSTERED")))
+        var noDdl = d == SqlDialect.MySql || d == SqlDialect.Oracle;
+        var candidates = t.Constraints.Where(k => k is { Kind: ConstraintKind.Unique, Deferrable: false } && (pg || noDdl || k.Definition.Contains("NONCLUSTERED")))
             .Select(k => (k.Name, k.Columns, sql: pg ? ($"ALTER TABLE {d.Name(t)} DROP CONSTRAINT {d.Quote(k.Name)}", $"ALTER TABLE {d.Name(t)} ADD {d.ConstraintSql(k)}") : Ms(k.Name)))
-            .Concat(t.Indexes.Where(i => i.IsUnique && i.KeyColumns.Count > 0 && (pg || my || i.Definition.Contains("NONCLUSTERED")))
+            .Concat(t.Indexes.Where(i => i.IsUnique && i.KeyColumns.Count > 0 && (pg || noDdl || i.Definition.Contains("NONCLUSTERED")))
                 .Select(i => (i.Name, Columns: i.KeyColumns, sql: pg ? ($"DROP INDEX {d.Name(t.Schema, i.Name)}", i.Definition) : Ms(i.Name))));
         foreach (var c in candidates)
         {
@@ -111,9 +120,9 @@ public static class DataScriptBuilder
             var changed = w.Updates.Where(u => Tuple(u.from) != Tuple(u.to)).ToList();
             var old = changed.Select(u => Tuple(u.from)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (old.Count == 0 || !changed.Select(u => Tuple(u.to)).Concat(w.Inserts.Select(Tuple)).Any(old.Contains)) continue;
-            if (my)
+            if (noDdl)
             {
-                // Index kaldırmak MySQL'de işlemi kesinleştirir; geri alınabilirlik daha önemli.
+                // Index kaldırmak MySQL ve Oracle'da işlemi kesinleştirir; geri alınabilirlik daha önemli.
                 warnings.Add(L.F($"{s.Key}: '{c.Name}' benzersiz değerleri satırlar arasında yer değiştiriyor; aktarım hata verip geri alınabilir."));
                 continue;
             }

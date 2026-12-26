@@ -97,8 +97,12 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         var ms = engine == DbEngine.SqlServer;
         var name = new TextBox { Text = env.Name };
         var host = new TextBox { Text = env.Host, PlaceholderText = ms ? L.T(@"sunucu ya da sunucu\örnek") : "localhost" };
-        var port = new TextBox { Text = env.Port?.ToString(), PlaceholderText = engine switch { DbEngine.SqlServer => "1433", DbEngine.MySql => "3306", _ => "5432" } };
-        var db = new TextBox { Text = env.Database };
+        var port = new TextBox { Text = env.Port?.ToString(), PlaceholderText = engine switch { DbEngine.SqlServer => "1433", DbEngine.MySql => "3306", DbEngine.Oracle => "1521", _ => "5432" } };
+        var ora = engine == DbEngine.Oracle;
+        var db = new TextBox { Text = env.Database, PlaceholderText = ora ? "ORCLPDB1" : null };
+        var schema = new TextBox { Text = env.Schema, PlaceholderText = L.T("Boşsa kullanıcının kendi şeması") };
+        var schemaBox = Stack(Label(L.T("Şema")), schema);
+        schemaBox.IsVisible = ora;
         var win = new CheckBox { Content = L.T("Windows kimlik doğrulaması"), IsChecked = env.UseWindowsAuth, IsVisible = ms };
         var user = new TextBox { Text = env.User };
         var pass = new TextBox { PasswordChar = '•', PlaceholderText = isNew ? L.T("Boş bırakırsan bağlanırken sorulur") : L.T("Değiştirmek için yaz") };
@@ -115,7 +119,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         Grid.SetColumn(portBox, 2);
         hostRow.Children.AddRange([Stack(Label(L.T("Sunucu")), host), portBox]);
         var (tst, ok, no) = (new Button { Content = L.T("Bağlantıyı dene") }, Accent(L.T("Kaydet")), CancelButton());
-        var w = Make(isNew ? L.T("Ortam ekle") : L.T("Ortamı düzenle"), Stack(Label(L.T("Ad")), name, hostRow, Label(L.T("Veritabanı")), db, win, login, enc, trust, prod, info, Buttons(tst, no, ok)));
+        var w = Make(isNew ? L.T("Ortam ekle") : L.T("Ortamı düzenle"), Stack(Label(L.T("Ad")), name, hostRow, Label(ora ? L.T("Servis adı") : L.T("Veritabanı")), db, win, login, schemaBox, enc, trust, prod, info, Buttons(tst, no, ok)));
 
         EnvironmentConfig? Read()
         {
@@ -128,7 +132,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
             if (string.IsNullOrWhiteSpace(name.Text) || string.IsNullOrWhiteSpace(host.Text) || string.IsNullOrWhiteSpace(db.Text)) { info.Text = L.T("Ad, sunucu ve veritabanı zorunlu."); return null; }
             return new()
             {
-                Id = env.Id, Name = name.Text.Trim(), Host = host.Text.Trim(), Port = p, Database = db.Text.Trim(), User = user.Text?.Trim() ?? "",
+                Id = env.Id, Name = name.Text.Trim(), Host = host.Text.Trim(), Port = p, Database = db.Text.Trim(), User = user.Text?.Trim() ?? "", Schema = ora && !string.IsNullOrWhiteSpace(schema.Text) ? schema.Text.Trim() : null,
                 UseWindowsAuth = ms && win.IsChecked == true, Encrypt = enc.IsChecked == true, TrustServerCertificate = trust.IsChecked == true, IsProduction = prod.IsChecked == true,
             };
         }
@@ -172,7 +176,7 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         };
         var warnings = new TextBlock { Text = string.Join("\n", script.Warnings.Select(x => "⚠ " + x)), Margin = new Thickness(0, 0, 0, 10) };
         warnings.Classes.Add("warn");
-        var info = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = script.IsAtomic ? L.T("Tek işlemde çalışır; hata olursa geri alınır.") : L.T("Sırayla çalışır; MySQL yapısal değişiklikleri geri alamaz.") };
+        var info = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = script.IsAtomic ? L.T("Tek işlemde çalışır; hata olursa geri alınır.") : L.F($"Sırayla çalışır; {SqlDialect.EngineName(script.Engine)} yapısal değişiklikleri geri alamaz.") };
         info.Classes.Add("muted");
         var (save, no, yes) = (new Button { Content = L.T(".sql olarak kaydet…") }, CancelButton(L.T("Kapat")), Accent(L.F($"{target} ortamına uygula{(isProduction ? " (PROD)" : "")}…")));
         yes.IsVisible = canApply;

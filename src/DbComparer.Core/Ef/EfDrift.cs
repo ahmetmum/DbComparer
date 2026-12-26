@@ -84,6 +84,8 @@ public static partial class EfDrift
 
     static async Task<DbSchema> BuildShadowAsync(DbConnector server, List<string> scripts, CancellationToken ct)
     {
+        // Oracle'da geçici veritabanının karşılığı yeni bir kullanıcıdır; bunun için gereken yetki uygulama hesaplarında bulunmaz.
+        if (server.Engine == DbEngine.Oracle) throw new EfToolException(L.T("Elle değişiklik denetimi Oracle'da desteklenmiyor."));
         var pg = server.Engine == DbEngine.PostgreSql;
         var name = ShadowPrefix + Guid.NewGuid().ToString("N")[..12];
         await using (var admin = await server.OpenAsync(ct))
@@ -123,6 +125,7 @@ public static partial class EfDrift
     {
         if (engine == DbEngine.PostgreSql) return [sql];
         if (engine == DbEngine.SqlServer) return GoLine().Split(sql);
+        if (engine == DbEngine.Oracle) return Deploy.OracleScript.Split(sql);
         // MySQL istemcisinin DELIMITER komutunu sunucu tanımaz; bloklar burada ayrılır.
         var parts = new List<string>();
         var (sb, end) = (new System.Text.StringBuilder(), ";");

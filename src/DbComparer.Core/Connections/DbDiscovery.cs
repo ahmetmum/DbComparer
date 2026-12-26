@@ -48,7 +48,7 @@ public sealed record DbInfo
         get
         {
             if (ReadOnly) yield return L.T("Veritabanı salt okunur (replika olabilir); hedef olarak kullanılamaz");
-            if (Engine switch { DbEngine.PostgreSql => Major < 12, DbEngine.SqlServer => !IsAzure && Major < 13, _ => Major < (Product.StartsWith("MariaDB", StringComparison.Ordinal) ? 10 : 8) }) yield return L.T("Bu sürüm desteklenen en düşük sürümden eski (PostgreSQL 12, SQL Server 2016 SP1, MySQL 8.0, MariaDB 10.5)");
+            if (Engine switch { DbEngine.PostgreSql => Major < 12, DbEngine.SqlServer => !IsAzure && Major < 13, DbEngine.Oracle => Major < 12, _ => Major < (Product.StartsWith("MariaDB", StringComparison.Ordinal) ? 10 : 8) }) yield return L.T("Bu sürüm desteklenen en düşük sürümden eski (PostgreSQL 12, SQL Server 2016 SP1, MySQL 8.0, MariaDB 10.5, Oracle 12.2)");
         }
     }
 }
@@ -93,12 +93,23 @@ public static class DbDiscovery
           EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND LOWER(table_name) IN ('__efmigrationshistory','__ef_migrations_history'))
         """;
 
+    const string Ora = """
+        SELECT (SELECT MAX(version) FROM product_component_version WHERE product LIKE 'Oracle%'), (SELECT MAX(TRIM(product)) FROM product_component_version WHERE product LIKE 'Oracle%'),
+          TO_CHAR(CASE WHEN x.cs = x.su THEN (SELECT NVL(SUM(bytes), 0) FROM user_segments) ELSE (SELECT NVL(SUM(blocks), 0) * 8192 FROM all_tables WHERE owner = x.cs) END),
+          TO_CHAR((SELECT COUNT(*) FROM all_tables t WHERE t.owner = x.cs AND t.nested = 'NO' AND t.secondary = 'N' AND t.dropped = 'NO' AND NOT EXISTS (SELECT 1 FROM all_mviews m WHERE m.owner = t.owner AND m.container_name = t.table_name))),
+          (SELECT MAX(value) FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET'), x.su || CASE WHEN x.cs <> x.su THEN ' → ' || x.cs END,
+          CASE WHEN EXISTS (SELECT 1 FROM session_privs WHERE privilege = CASE WHEN x.cs = x.su THEN 'CREATE TABLE' ELSE 'CREATE ANY TABLE' END) THEN '1' ELSE '0' END,
+          '0', CASE WHEN SYS_CONTEXT('USERENV', 'DATABASE_ROLE') = 'PRIMARY' THEN '0' ELSE '1' END,
+          CASE WHEN EXISTS (SELECT 1 FROM all_tables WHERE owner = x.cs AND LOWER(table_name) IN ('__efmigrationshistory', '__ef_migrations_history')) THEN '1' ELSE '0' END
+        FROM (SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') cs, SYS_CONTEXT('USERENV', 'SESSION_USER') su FROM dual) x
+        """;
+
     public static async Task<DbInfo> ReadAsync(DbConnector k, CancellationToken ct = default)
     {
         await using var c = await k.OpenAsync(ct);
-        var (pg, my) = (k.Engine == DbEngine.PostgreSql, k.Engine == DbEngine.MySql);
+        var (pg, my, ora) = (k.Engine == DbEngine.PostgreSql, k.Engine == DbEngine.MySql, k.Engine == DbEngine.Oracle);
         var v = new string[11];
-        await DbConnector.QueryAsync(c, pg ? Pg : my ? My : Ms, r => { for (var i = 0; i < (pg || my ? 10 : 11); i++) v[i] = r.Str(i); }, ct);
+        await DbConnector.QueryAsync(c, pg ? Pg : my ? My : ora ? Ora : Ms, r => { for (var i = 0; i < (pg || my || ora ? 10 : 11); i++) v[i] = r.Str(i); }, ct);
         // "18.1 (Debian …)" → "18.1"
         var version = v[0].Split(' ')[0];
         if (my) version = version.Split('-')[0]; // "10.11.6-MariaDB-ubu2204"
@@ -106,8 +117,8 @@ public static class DbDiscovery
         {
             Engine = k.Engine, Version = version, SizeBytes = long.Parse(v[2]), Tables = int.Parse(v[3]), Collation = v[4], User = v[5],
             // Fork'lar (EDB vb.) kendi adını version() içinde söyler.
-            Product = pg ? $"PostgreSQL {version}" : my ? $"{(v[0].Contains("MariaDB", StringComparison.OrdinalIgnoreCase) ? "MariaDB" : "MySQL")} {version}" : MsProduct(v[1], version),
-            Edition = pg || my ? v[1] : v[10],
+            Product = pg ? $"PostgreSQL {version}" : my ? $"{(v[0].Contains("MariaDB", StringComparison.OrdinalIgnoreCase) ? "MariaDB" : "MySQL")} {version}" : ora ? "Oracle " + (System.Text.RegularExpressions.Regex.Match(v[1], @"\b\d+(?:c|g|ai)\b") is { Success: true } m ? m.Value : version.Split('.')[0]) : MsProduct(v[1], version),
+            Edition = pg || my || ora ? v[1] : v[10],
             CanChangeSchema = v[6] == "1", CanCreateDatabase = v[7] == "1", ReadOnly = v[8] == "1", HasEfHistory = v[9] == "1",
         };
     }

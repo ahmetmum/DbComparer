@@ -39,6 +39,8 @@ public sealed class KindTag : Border
             ObjectKind.MaterializedView => ("MVIEW", "KindView"),
             ObjectKind.Procedure => ("SP", "KindProcedure"),
             ObjectKind.Function => ("FUNC", "KindFunction"),
+            ObjectKind.Package => ("PKG", "KindProcedure"),
+            ObjectKind.PackageBody => ("BODY", "KindProcedure"),
             ObjectKind.Trigger => ("TRIG", "KindTrigger"),
             ObjectKind.Sequence => ("SEQ", "Muted"),
             ObjectKind.Type => ("TYPE", "Muted"),

@@ -168,7 +168,7 @@ public static partial class SchemaComparer
     static List<SchemaChange> ObjectChanges(ScriptObject s, ScriptObject t, CompareOptions o, SqlDialect d)
     {
         var list = new List<SchemaChange>();
-        var code = s.Kind is ObjectKind.View or ObjectKind.MaterializedView or ObjectKind.Function or ObjectKind.Procedure or ObjectKind.Trigger;
+        var code = s.Kind is ObjectKind.View or ObjectKind.MaterializedView or ObjectKind.Function or ObjectKind.Procedure or ObjectKind.Package or ObjectKind.PackageBody or ObjectKind.Trigger;
         // START WITH yalnızca ilk oluşturmayı etkiler; değiştirmek hedefteki sayacı sıfırlamayı gerektirir.
         string N(ScriptObject x) => Norm(x.Kind == ObjectKind.Sequence ? StartWith().Replace(x.Definition, "") : x.Definition, code && o.IgnoreWhitespace);
         if (N(s) != N(t))
@@ -200,6 +200,8 @@ public static partial class SchemaComparer
         if (s.UnsupportedReason != t.UnsupportedReason) list.Add(Manual(L.F($"Tablo türü farklı: {s.UnsupportedReason ?? "normal"} / {t.UnsupportedReason ?? "normal"}")));
         if (s.PartitionBy != t.PartitionBy || s.PartitionOf != t.PartitionOf) list.Add(Manual(L.T("Bölümleme (partition) tanımı farklı: elle değiştirilmeli")));
 
+        if (s.Temporary != t.Temporary) list.Add(Manual(L.F($"Tablo türü farklı: {s.Temporary ?? "normal"} / {t.Temporary ?? "normal"}")));
+
         // Partition'ın kolonları ana tablodan gelir.
         if (s.PartitionOf == null || t.PartitionOf == null)
         {
@@ -216,7 +218,7 @@ public static partial class SchemaComparer
                     });
                     continue;
                 }
-                var what = ColumnDifferences(c, old, o);
+                var what = ColumnDifferences(c, old, o, d);
                 if (what.Count == 0) continue;
                 var text = $"{c.Name}: {string.Join("; ", what.Select(w => w.text))}";
                 if (what.Any(w => w.manual)) { list.Add(Manual(L.F($"Kolon elle değiştirilmeli — {text}"))); continue; }
@@ -257,7 +259,7 @@ public static partial class SchemaComparer
         return why == null ? list : [.. list.Select(c => c.IsManual ? c : Manual(L.F($"{c.Description} ({why}: elle yapılmalı)")))];
     }
 
-    static List<(string text, bool manual)> ColumnDifferences(ColumnDef s, ColumnDef t, CompareOptions o)
+    static List<(string text, bool manual)> ColumnDifferences(ColumnDef s, ColumnDef t, CompareOptions o, SqlDialect d)
     {
         var r = new List<(string, bool)>();
         if (s.Generated != t.Generated)
@@ -277,7 +279,7 @@ public static partial class SchemaComparer
         if (s.Identity != t.Identity)
         {
             var ms = (s.Identity ?? t.Identity)!.Contains(',');
-            r.Add((L.F($"identity {t.Identity ?? L.T("yok##none")} → {s.Identity ?? L.T("yok##none")}") + (ms ? L.T(" (SQL Server tabloyu yeniden kurmadan değiştiremez)") : ""), ms));
+            r.Add((L.F($"identity {t.Identity ?? L.T("yok##none")} → {s.Identity ?? L.T("yok##none")}") + (ms ? L.T(" (SQL Server tabloyu yeniden kurmadan değiştiremez)") : ""), ms || d == SqlDialect.Oracle && t.Identity == null)); // Oracle var olan kolonu identity yapamaz
         }
         return r;
     }

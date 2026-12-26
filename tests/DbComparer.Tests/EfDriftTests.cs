@@ -13,7 +13,7 @@ public class EfDriftTests
     [DbTheory, ClassData(typeof(Engines))]
     public async Task Yalnizca_elle_yapilan_degisiklikler_bulunur(DbEngine e)
     {
-        if (e == DbEngine.MySql) return; // örnek EF projesinde MySQL sağlayıcısı yok
+        if (e is DbEngine.MySql or DbEngine.Oracle) return; // örnek EF projesinde bu sağlayıcılar yok
         var pg = e == DbEngine.PostgreSql;
         using var sample = new EfSampleProject();
         var p = sample.Project(e);

@@ -59,7 +59,7 @@ public static partial class EfDeploy
                 if (Destructive().IsMatch(sql)) warnings.Add(L.F($"{m}: veri silebilecek ifade içeriyor (DROP / DELETE / TRUNCATE). SQL'i kontrol et."));
                 up.AddRange(Statements(target.Engine, m, sql));
             }
-        if (target.Engine == DbEngine.MySql && up.Count > 0) warnings.Add(L.T("MySQL yapısal değişiklikleri işlem içinde geri alamaz: ortada bir hata olursa önceki ifadeler kalır."));
+        if (target.Engine is DbEngine.MySql or DbEngine.Oracle && up.Count > 0) warnings.Add(DeployScript.NotAtomicWarning(target.Engine));
 
         DeployScript? undo = null;
         if (downError != null) warnings.Add(L.F($"Geri alma dosyası üretilemedi, uygulanırsa Down ile geri dönüş hazır olmayacak. {downError}"));

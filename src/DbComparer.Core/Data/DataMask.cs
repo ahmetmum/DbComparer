@@ -52,12 +52,12 @@ public sealed class DataMask(byte[] key)
         // Sığmayan e-posta kesilirse benzersizliği kaybolur; yalnızca özet kalsın.
         if (text.Length > max) text = kind == MaskKind.Email ? hex[..Math.Min(max, 64)] : text[..max];
         // SQL Server char(n) değerini boşlukla doldurup döndürür; sonraki karşılaştırmada fark görünmesin.
-        return c.Type.StartsWith("char(") || c.Type.StartsWith("nchar(") ? text.PadRight(value.Length > text.Length && value.Length == max ? max : 0) : text;
+        return c.Type.StartsWith("char(", StringComparison.OrdinalIgnoreCase) || c.Type.StartsWith("nchar(", StringComparison.OrdinalIgnoreCase) ? text.PadRight(value.Length > text.Length && value.Length == max ? max : 0) : text;
     }
 
-    static int MaxLength(string type) => type.Split('(') is [_, var n] && int.TryParse(n.TrimEnd(')'), out var x) ? x : int.MaxValue;
+    static int MaxLength(string type) => type.Split('(') is [_, var n] && int.TryParse(n.TrimEnd(')').Split(' ')[0], out var x) ? x : int.MaxValue;
 
-    public static bool IsText(ColumnDef c) => c.Type.Split('(')[0] is "text" or "bpchar" or "character" or "character varying" or "varchar" or "nvarchar" or "char" or "nchar" or "ntext" or "tinytext" or "mediumtext" or "longtext" or "public.citext" or "citext";
+    public static bool IsText(ColumnDef c) => c.Type.Split('(')[0] is "VARCHAR2" or "NVARCHAR2" or "CHAR" or "NCHAR" or "CLOB" or "NCLOB" or "text" or "bpchar" or "character" or "character varying" or "varchar" or "nvarchar" or "char" or "nchar" or "ntext" or "tinytext" or "mediumtext" or "longtext" or "public.citext" or "citext";
 
     // ---- "eposta: email, ad: name" yazımı
 

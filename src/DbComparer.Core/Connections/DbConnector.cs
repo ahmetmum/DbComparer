@@ -4,6 +4,7 @@ using DbComparer.Core.Workspaces;
 using Microsoft.Data.SqlClient;
 using MySqlConnector;
 using Npgsql;
+using Oracle.ManagedDataAccess.Client;
 
 namespace DbComparer.Core.Connections;
 
@@ -13,6 +14,8 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
     public DbEngine Engine => engine;
     /// <summary>Dolu ise sunucu yoktur; yalnızca şema okunabilir.</summary>
     public string? SnapshotFile { get; private init; }
+    /// <summary>Oracle: oturumun CURRENT_SCHEMA'sı; boşsa kullanıcının kendi şeması.</summary>
+    public string? Schema { get; init; }
 
     /// <param name="folder">Workspace'in klasörü; anlık görüntü yolu buna göre görelidir.</param>
     public static DbConnector From(DbEngine engine, EnvironmentConfig env, string? password, string? folder = null)
@@ -41,6 +44,17 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
             };
             return new(engine, m.ConnectionString);
         }
+        if (engine == DbEngine.Oracle)
+        {
+            var listener = env.Port ?? (env.Encrypt ? 2484 : 1521);
+            var o = new OracleConnectionStringBuilder
+            {
+                DataSource = $"(DESCRIPTION=(ADDRESS=(PROTOCOL={(env.Encrypt ? "TCPS" : "TCP")})(HOST={env.Host})(PORT={listener}))(CONNECT_DATA=(SERVICE_NAME={env.Database}))"
+                    + (env.Encrypt ? $"(SECURITY=(SSL_SERVER_DN_MATCH={(env.TrustServerCertificate ? "NO" : "YES")}))" : "") + ")",
+                UserID = env.User, Password = password ?? "", Pooling = false, ConnectionTimeout = 15,
+            };
+            return new(engine, o.ConnectionString) { Schema = env.Schema };
+        }
         var s = new SqlConnectionStringBuilder
         {
             DataSource = env.Port is { } port ? $"{env.Host},{port}" : env.Host,
@@ -58,7 +72,8 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
     {
         DbEngine.PostgreSql => new NpgsqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString,
         DbEngine.SqlServer => new SqlConnectionStringBuilder(connectionString) { InitialCatalog = database }.ConnectionString,
-        _ => new MySqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString,
+        DbEngine.MySql => new MySqlConnectionStringBuilder(connectionString) { Database = database }.ConnectionString,
+        _ => throw new NotSupportedException(),
     });
 
     /// <summary>
@@ -67,6 +82,13 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
     public const string MySqlSession = "SET NAMES utf8mb4; SET time_zone='+00:00', net_write_timeout=3600, "
         + "sql_mode=CONCAT_WS(',', REPLACE(REPLACE(REPLACE(REPLACE(@@sql_mode,'NO_BACKSLASH_ESCAPES',''),'ANSI_QUOTES',''),'NO_ZERO_IN_DATE',''),'NO_ZERO_DATE',''), 'STRICT_TRANS_TABLES,NO_AUTO_VALUE_ON_ZERO')";
 
+    public static readonly string[] OracleSession =
+    [
+        "ALTER SESSION SET NLS_LANGUAGE='AMERICAN' NLS_TERRITORY='AMERICA' NLS_NUMERIC_CHARACTERS='.,' NLS_SORT='BINARY' NLS_COMP='BINARY' NLS_DATE_FORMAT='SYYYY-MM-DD HH24:MI:SS'",
+        "ALTER SESSION SET TIME_ZONE='+00:00'",
+        "ALTER SESSION SET DDL_LOCK_TIMEOUT=15",
+    ];
+
     public async Task<DbConnection> OpenAsync(CancellationToken ct = default)
     {
         if (SnapshotFile != null) throw new InvalidOperationException(L.T("Bu ortam bir anlık görüntü; yalnızca şeması karşılaştırılabilir."));
@@ -74,11 +96,19 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
         {
             DbEngine.PostgreSql => new NpgsqlConnection(connectionString),
             DbEngine.SqlServer => new SqlConnection(connectionString),
-            _ => new MySqlConnection(connectionString),
+            DbEngine.MySql => new MySqlConnection(connectionString),
+            _ => new OracleConnection(connectionString),
         };
         try
         {
             await c.OpenAsync(ct);
+            if (engine == DbEngine.Oracle)
+            {
+                foreach (var x in OracleSession) await ExecAsync(c, null, x, ct);
+                // Tırnaksız yazılan ad Oracle'da büyük harfe çevrilir; kullanıcı da öyle yazmaya alışıktır.
+                if (!string.IsNullOrWhiteSpace(Schema)) await ExecAsync(c, null, $"ALTER SESSION SET CURRENT_SCHEMA = {(PlainName().IsMatch(Schema) ? Schema : SqlDialect.Oracle.Quote(Schema.Trim('"')))}", ct);
+                return c;
+            }
             // Metin gösterimleri ve tanımlar iki ortamda da aynı oturum ayarıyla üretilsin.
             await ExecAsync(c, null, engine == DbEngine.MySql ? MySqlSession : engine == DbEngine.PostgreSql
                 ? "SET search_path = ''; SET TimeZone = 'UTC'; SET DateStyle = 'ISO, YMD'; SET IntervalStyle = 'postgres'; SET extra_float_digits = 1; SET standard_conforming_strings = on; SET bytea_output = 'hex'"
@@ -95,10 +125,13 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
             sql = $"DO $dbcomparer$ BEGIN EXECUTE {SqlDialect.Postgres.Literal(sql)}; END $dbcomparer$";
         await using var cmd = c.CreateCommand();
         cmd.CommandText = sql;
-        cmd.Transaction = tx;
+        if (c is not OracleConnection) cmd.Transaction = tx; // Oracle'da işlem bağlantıya aittir
         cmd.CommandTimeout = 0;
         return await cmd.ExecuteNonQueryAsync(ct);
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z][\w$#]*$")]
+    private static partial System.Text.RegularExpressions.Regex PlainName();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\bBEGIN\s+ATOMIC\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
     private static partial System.Text.RegularExpressions.Regex AtomicBody();
@@ -108,6 +141,7 @@ public sealed partial class DbConnector(DbEngine engine, string connectionString
         await using var cmd = c.CreateCommand();
         cmd.CommandText = sql;
         cmd.CommandTimeout = 0;
+        if (cmd is OracleCommand o) o.InitialLONGFetchSize = -1; // varsayılan değer ve view metinleri LONG kolondadır
         await using var r = await cmd.ExecuteReaderAsync(ct);
         var row = new Row(r);
         while (await r.ReadAsync(ct)) onRow(row);

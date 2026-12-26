@@ -8,8 +8,9 @@ public abstract partial class SqlDialect
     public static readonly SqlDialect Postgres = new PgDialect();
     public static readonly SqlDialect SqlServer = new MsDialect();
     public static readonly SqlDialect MySql = new MyDialect();
-    public static string EngineName(DbEngine e) => e switch { DbEngine.PostgreSql => "PostgreSQL", DbEngine.SqlServer => "SQL Server", _ => "MySQL / MariaDB" };
-    public static SqlDialect For(DbEngine e) => e switch { DbEngine.PostgreSql => Postgres, DbEngine.SqlServer => SqlServer, _ => MySql };
+    public static readonly SqlDialect Oracle = new OraDialect();
+    public static string EngineName(DbEngine e) => e switch { DbEngine.PostgreSql => "PostgreSQL", DbEngine.SqlServer => "SQL Server", DbEngine.MySql => "MySQL / MariaDB", _ => "Oracle" };
+    public static SqlDialect For(DbEngine e) => e switch { DbEngine.PostgreSql => Postgres, DbEngine.SqlServer => SqlServer, DbEngine.MySql => MySql, _ => Oracle };
 
     public abstract string Quote(string name);
     public abstract string Literal(string value);
@@ -34,7 +35,7 @@ public abstract partial class SqlDialect
             return $"CREATE TABLE {Name(t)} {of[..split]}{body}{of[split..]}{suffix}";
         }
         var lines = t.Columns.Select(ColumnSql).Concat(inline);
-        return $"CREATE TABLE {Name(t)} (\n    {string.Join(",\n    ", lines)}\n){suffix}";
+        return $"CREATE {(t.Temporary != null ? "GLOBAL TEMPORARY " : "")}TABLE {Name(t)} (\n    {string.Join(",\n    ", lines)}\n){suffix}{(t.Temporary is { } tmp ? " " + tmp : "")}";
     }
 
     /// <summary>Ekranda yan yana gösterilen tam tanım.</summary>
@@ -94,6 +95,30 @@ public abstract partial class SqlDialect
 
         public override string? ReplaceSql(ScriptObject s, ScriptObject t) =>
             s.Kind == ObjectKind.View ? "CREATE OR REPLACE" + s.Definition["CREATE".Length..] : null;
+    }
+
+    sealed class OraDialect : SqlDialect
+    {
+        // Oracle adlarında çift tırnak bulunamaz.
+        public override string Quote(string name) => $"\"{name}\"";
+        // Satır sonu metnin dışına alınır: SQL*Plus, metnin içinde bile "/" ve ";" ile biten satırı ifade sonu sayar.
+        public override string Literal(string value) =>
+            $"'{value.Replace("'", "''").Replace("\r", "'||CHR(13)||'").Replace("\n", "'||CHR(10)||\n'")}'";
+
+        public override string ColumnSql(ColumnDef c)
+        {
+            var sb = new StringBuilder($"{Quote(c.Name)} {c.Type}");
+            if (c.Collation != null) sb.Append(" COLLATE ").Append(c.Collation);
+            if (c.Generated != null) return sb.Append(" GENERATED ALWAYS AS ").Append(c.Generated).ToString();
+            if (c.Default != null) sb.Append(" DEFAULT ").Append(c.Default);
+            if (c.Identity != null) sb.Append($" GENERATED {c.Identity} AS IDENTITY");
+            if (!c.Nullable) sb.Append(" NOT NULL");
+            return sb.ToString();
+        }
+
+        public override string? ReplaceSql(ScriptObject s, ScriptObject t) =>
+            s.Kind is ObjectKind.View or ObjectKind.Function or ObjectKind.Procedure or ObjectKind.Package or ObjectKind.PackageBody ? "CREATE OR REPLACE" + s.Definition["CREATE".Length..]
+            : s.Kind == ObjectKind.Sequence ? "ALTER" + s.Definition["CREATE".Length..] : null;
     }
 
     sealed partial class MsDialect : SqlDialect

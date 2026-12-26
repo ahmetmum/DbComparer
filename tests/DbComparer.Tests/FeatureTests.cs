@@ -53,7 +53,7 @@ public class FeatureTests
         await using var dev = await TestDb.CreateAsync(e, table + "INSERT INTO customers VALUES (2,'eski','eski@x.com','eski',NULL,NULL);");
         var schema = await dev.SchemaAsync();
         var t = schema.Tables.Single();
-        DataTableSpec Spec(string masks, bool toProd = false) => DataComparer.CreateSpec(t, t, null, null, null, e, DataMask.Parse(masks), toProd);
+        DataTableSpec Spec(string masks, bool toProd = false) => DataComparer.CreateSpec(t, t, null, null, null, e, DataMask.Parse(TestDb.Id(e, masks)), toProd);
         const string all = "name: name, email: email, code: text, birth: null";
         var diff = await DataComparer.CompareAsync(prod.K, dev.K, Spec(all), mask: Mask);
         var script = DataScriptBuilder.Build(schema, [diff], false);
@@ -66,7 +66,7 @@ public class FeatureTests
         Assert.Throws<InvalidOperationException>(() => Spec("birth: digits"));
         Assert.Throws<InvalidOperationException>(() => Spec("yok: text"));
         var back = Spec(all, toProd: true);
-        Assert.Equal(["id", "note"], back.Columns.Select(c => c.Name)); // sahte değer prod'a gitmez
+        Assert.Equal(["id", "note"], back.Columns.Select(c => c.Name.ToLowerInvariant())); // sahte değer prod'a gitmez
     }
 
     [DbTheory, ClassData(typeof(Engines))]
@@ -109,6 +109,29 @@ public class FeatureTests
             Environment.SetEnvironmentVariable("DBCOMPARER_HOME", old);
             Directory.Delete(home, true);
         }
+    }
+
+    [Fact]
+    public void Oracle_betigi_ifadelere_bolunur()
+    {
+        var b = OracleScript.Split("""
+            -- yorum; burada
+            CREATE TABLE a (x varchar2(9) DEFAULT ';/' /* ; */);
+            INSERT INTO a VALUES ('it''s; ok');
+            CREATE OR REPLACE EDITIONABLE PROCEDURE p IS
+            BEGIN
+              NULL;
+            END;
+            /
+            BEGIN p; END;
+            /
+            -- son
+            """);
+        Assert.Equal(4, b.Count);
+        Assert.EndsWith("/* ; */)", b[0]);
+        Assert.Equal("INSERT INTO a VALUES ('it''s; ok')", b[1]);
+        Assert.EndsWith("END;", b[2]);
+        Assert.Equal("BEGIN p; END;", b[3]);
     }
 
     [Fact]

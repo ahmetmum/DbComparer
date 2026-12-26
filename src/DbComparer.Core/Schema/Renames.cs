@@ -162,9 +162,9 @@ public static partial class Renames
 
         var kind = r.Kind == RenameKind.Table ? ObjectKind.Table : ObjectKind.Sequence;
         var (from, to) = (new ObjectKey(kind, r.Schema, r.From), new ObjectKey(kind, r.Schema, r.To));
-        // MySQL'de şema adı yazılmaz; ad yalnızca tablo beklenen yerde aranır.
-        var full = e == DbEngine.MySql ? new Regex($@"(?<=\b(?:REFERENCES|ON) ){Regex.Escape(Ident(r.From, e))}") : new Regex($@"(?<![\w"".\]`]){Regex.Escape(Ident(r.Schema, e))}\.{Regex.Escape(Ident(r.From, e))}(?![\w""\]`])");
-        var name = e == DbEngine.MySql ? Ident(r.To, e) : $"{Ident(r.Schema, e)}.{Ident(r.To, e)}";
+        // MySQL ve Oracle'da şema adı yazılmaz; ad yalnızca tablo beklenen yerde aranır.
+        var full = e is DbEngine.MySql or DbEngine.Oracle ? new Regex($@"(?<=\b(?:REFERENCES|ON) ){Regex.Escape(Ident(r.From, e))}") : new Regex($@"(?<![\w"".\]`]){Regex.Escape(Ident(r.Schema, e))}\.{Regex.Escape(Ident(r.From, e))}(?![\w""\]`])");
+        var name = e is DbEngine.MySql or DbEngine.Oracle ? Ident(r.To, e) : $"{Ident(r.Schema, e)}.{Ident(r.To, e)}";
         string? Fix(string? s) => s == null ? null : full.Replace(s, _ => name);
         foreach (var t in d.Tables)
         {
@@ -183,6 +183,7 @@ public static partial class Renames
             o.Parent = to;
             if (o.Kind == ObjectKind.Trigger)
             {
+                if (e == DbEngine.Oracle) { o.Name = r.To + o.Name[r.From.Length..]; continue; } // metin kaynakta nasılsa öyle karşılaştırılır
                 o.Name = r.To + o.Name[r.From.Length..];
                 // SQL Server trigger metnini güncellemez; metin eski kalmalı ki kaynaktakiyle değiştirilsin.
                 if (e == DbEngine.MySql) o.Definition = full.Replace(o.Definition, _ => name, 1);
@@ -284,7 +285,7 @@ public static partial class Renames
         return [r.Kind switch
         {
             RenameKind.Table => $"ALTER TABLE {d.Name(r.Schema, r.From)} RENAME TO {(e == DbEngine.MySql ? d.Name(r.Schema, r.To) : d.Quote(r.To))}",
-            RenameKind.Sequence => $"ALTER SEQUENCE {d.Name(r.Schema, r.From)} RENAME TO {d.Quote(r.To)}",
+            RenameKind.Sequence => e == DbEngine.Oracle ? $"RENAME {d.Quote(r.From)} TO {d.Quote(r.To)}" : $"ALTER SEQUENCE {d.Name(r.Schema, r.From)} RENAME TO {d.Quote(r.To)}",
             RenameKind.Constraint => $"ALTER TABLE {table} RENAME CONSTRAINT {d.Quote(r.From)} TO {d.Quote(r.To)}",
             RenameKind.Index => e == DbEngine.MySql ? $"ALTER TABLE {table} RENAME INDEX {d.Quote(r.From)} TO {d.Quote(r.To)}" : $"ALTER INDEX {d.Name(r.Schema, r.From)} RENAME TO {d.Quote(r.To)}",
             _ => $"ALTER TABLE {table} RENAME COLUMN {d.Quote(r.From)} TO {d.Quote(r.To)}",

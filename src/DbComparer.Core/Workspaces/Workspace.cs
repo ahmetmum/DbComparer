@@ -55,6 +55,8 @@ public sealed class EnvironmentConfig
     public int? Port { get; set; }
     public string Database { get; set; } = "";
     public string User { get; set; } = "";
+    /// <summary>Yalnızca Oracle: karşılaştırılacak şema; boşsa kullanıcının kendi şeması.</summary>
+    public string? Schema { get; set; }
     public bool UseWindowsAuth { get; set; }
     public bool Encrypt { get; set; }
     public bool TrustServerCertificate { get; set; }

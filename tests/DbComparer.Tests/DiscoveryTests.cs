@@ -12,9 +12,9 @@ public class DiscoveryTests
         var i = await DbDiscovery.ReadAsync(db.K);
         Assert.Equal(2, i.Tables);
         Assert.True(i.Major >= (e == DbEngine.MySql ? 8 : 12));
-        Assert.StartsWith(e switch { DbEngine.PostgreSql => "PostgreSQL ", DbEngine.SqlServer => "SQL Server 20", _ => "M" }, i.Product);
-        Assert.True(i.SizeBytes > (e == DbEngine.MySql ? 1 << 14 : 1 << 20));
-        Assert.True(i.CanChangeSchema && i.CanCreateDatabase && !i.ReadOnly && !i.HasEfHistory);
+        Assert.StartsWith(e switch { DbEngine.PostgreSql => "PostgreSQL ", DbEngine.SqlServer => "SQL Server 20", DbEngine.Oracle => "Oracle ", _ => "M" }, i.Product);
+        Assert.True(i.SizeBytes >= (e == DbEngine.Oracle ? 0 : e == DbEngine.MySql ? 1 << 14 : 1 << 20));
+        Assert.True(i.CanChangeSchema && i.CanCreateDatabase == (e != DbEngine.Oracle) && !i.ReadOnly && !i.HasEfHistory);
         Assert.Empty(i.Warnings);
         Assert.NotEmpty(i.Collation);
         await db.RunAsync($"CREATE TABLE {SqlDialect.For(e).Quote("__EFMigrationsHistory")} (id int)");

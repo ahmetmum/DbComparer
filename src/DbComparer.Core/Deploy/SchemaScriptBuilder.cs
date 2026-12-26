@@ -11,7 +11,7 @@ public sealed class SchemaScriptBuilder
 {
     readonly SchemaComparison _cmp;
     readonly SqlDialect _d;
-    readonly bool _pg, _my;
+    readonly bool _pg, _my, _ora;
     readonly List<(ObjectDiff diff, SchemaChange change)> _sel;
     readonly List<DeployStatement> _out = [];
     readonly List<string> _pre = [];
@@ -26,6 +26,7 @@ public sealed class SchemaScriptBuilder
         _d = SqlDialect.For(cmp.Source.Engine);
         _pg = cmp.Source.Engine == DbEngine.PostgreSql;
         _my = cmp.Source.Engine == DbEngine.MySql;
+        _ora = cmp.Source.Engine == DbEngine.Oracle;
         // Diğer değişiklikler hedefi yeni adlarla görür; adlandırma seçilmediyse aynı tablodaki kalanlar uygulanamaz.
         bool Blocked(ObjectDiff x) => x.Changes.Any(c => c is { IsGuess: true, Selected: false });
         foreach (var x in cmp.Diffs.Where(x => Blocked(x) && x.Changes.Any(c => c.Selected)))
@@ -49,7 +50,7 @@ public sealed class SchemaScriptBuilder
         foreach (var (diff, c) in _sel)
             if (c.Warning != null) _warnings.Add($"{diff.Key}: {c.Description} — {c.Warning}");
 
-        if (_my && _sel.Count > 0) _warnings.Add(L.T("MySQL yapısal değişiklikleri işlem içinde geri alamaz: ortada bir hata olursa önceki ifadeler kalır."));
+        if ((_my || _ora) && _sel.Count > 0) _warnings.Add(DeployScript.NotAtomicWarning(_cmp.Source.Engine));
 
         // ---- Hazırlık ----
         foreach (var x in Of(ChangeType.AddEnumValues)) AddEnumValues(x);
@@ -128,12 +129,38 @@ public sealed class SchemaScriptBuilder
         foreach (var x in Of(ChangeType.CreateObject, ObjectKind.Permission)) Emit(x.SourceObject!.Definition);
 
         // ---- Geç silme: artık kimse kullanmıyor ----
-        var late = dropped.Where(k => k.Kind is ObjectKind.Function or ObjectKind.Procedure or ObjectKind.Sequence or ObjectKind.Type);
+        var late = dropped.Where(k => k.Kind is ObjectKind.Function or ObjectKind.Procedure or ObjectKind.Package or ObjectKind.PackageBody or ObjectKind.Sequence or ObjectKind.Type);
         foreach (var k in Topo(late, k => _targetObjects[k].Dependencies).Reverse()) Emit(_targetObjects[k].DropSql);
         foreach (var kind in new[] { ObjectKind.Extension, ObjectKind.Role, ObjectKind.Schema })
             foreach (var k in dropped.Where(k => k.Kind == kind)) Emit(_targetObjects[k].DropSql);
 
+        if (_ora) CheckCompiled(Of(ChangeType.CreateObject).Concat(Of(ChangeType.ReplaceObject)).Where(x => x.SourceObject != null).Select(x => x.Key).Concat(recreate).Distinct());
         return new(_cmp.Source.Engine, _out, _warnings) { PreStatements = _pre };
+    }
+
+    /// <summary>Oracle, derlenmeyen kodu hata vermeden "geçersiz" olarak oluşturur; sonunda derleyip hatayı biz gösteririz.</summary>
+    void CheckCompiled(IEnumerable<ObjectKey> keys)
+    {
+        var names = keys.Where(k => k.Kind is not ObjectKind.Sequence).Select(k => _d.Literal(k.Kind == ObjectKind.Trigger ? k.Name[(k.Name.IndexOf('.') + 1)..] : k.Name)).Distinct().ToList();
+        if (names.Count == 0) return;
+        var list = string.Join("\n      OR object_name IN ", names.Chunk(20).Select(c => $"({string.Join(", ", c)})"));
+        Emit($"""
+            DECLARE
+              m VARCHAR2(2000);
+            BEGIN
+              FOR o IN (SELECT object_name, object_type FROM all_objects WHERE owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND status = 'INVALID' AND (object_name IN {list})
+                  AND object_type IN ('VIEW','FUNCTION','PROCEDURE','PACKAGE','PACKAGE BODY','TYPE','TYPE BODY','TRIGGER') ORDER BY object_id) LOOP
+                BEGIN
+                  EXECUTE IMMEDIATE 'ALTER ' || REPLACE(o.object_type, ' BODY') || ' "' || o.object_name || '" COMPILE' || CASE WHEN o.object_type LIKE '% BODY' THEN ' BODY' END;
+                EXCEPTION WHEN OTHERS THEN NULL;
+                END;
+                FOR e IN (SELECT line, text FROM all_errors WHERE owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND name = o.object_name AND type = o.object_type AND attribute = 'ERROR' AND ROWNUM <= 2) LOOP
+                  m := SUBSTR(m || CHR(10) || o.object_type || ' ' || o.object_name || ' (' || e.line || '): ' || e.text, 1, 1800);
+                END LOOP;
+              END LOOP;
+              IF m IS NOT NULL THEN RAISE_APPLICATION_ERROR(-20002, {_d.Literal(L.T("Değişiklikler uygulandı, ama derlenmeyen nesneler var:"))} || m); END IF;
+            END;
+            """.ReplaceLineEndings("\n"));
     }
 
     /// <summary>"PARTITION OF "s"."t" FOR ..." içindeki ana tabloyu bulur.</summary>
@@ -200,8 +227,9 @@ public sealed class SchemaScriptBuilder
         {
             var diffs = Altered.ToDictionary(x => x.Key);
             // SQL Server, üzerinde index/kısıt/FK olan kolonu değiştirmeye izin vermez.
+            // Oracle'da yalnızca silinen ve tipi yerinde değiştirilemeyen kolonlar.
             HashSet<string> Disturbed(ObjectKey k) => _b._pg || !diffs.TryGetValue(k, out var x) ? [] :
-                [.. Selected(x).Where(c => c.Type is ChangeType.AlterColumn or ChangeType.DropColumn).Select(c => c.TargetColumn!.Name)];
+                [.. Selected(x).Where(c => c.Type is ChangeType.AlterColumn or ChangeType.DropColumn && (!_b._ora || c.Type == ChangeType.DropColumn || c.SourceColumn!.Generated != null || OraRebuild(c.TargetColumn!.Type, c.SourceColumn.Type))).Select(c => c.TargetColumn!.Name)];
             HashSet<string> Gone(ObjectKey k) => !diffs.TryGetValue(k, out var x) ? [] :
                 [.. Selected(x).Where(c => c.Type == ChangeType.DropColumn).Select(c => c.TargetColumn!.Name)];
 
@@ -277,8 +305,8 @@ public sealed class SchemaScriptBuilder
             }
 
             foreach (var (t, i) in indexDrops)
-                _b.Emit(_b._pg ? $"DROP INDEX {_d.Quote(t.Schema)}.{Now(t, i.Name)}" : $"DROP INDEX {Now(t, i.Name)} ON {_d.Name(t)}");
-            foreach (var (t, k) in checkDrops.Concat(keyDrops)) _b.Emit($"ALTER TABLE {_d.Name(t)} DROP CONSTRAINT {Now(t, k.Name)}");
+                _b.Emit(_b._pg ? $"DROP INDEX {_d.Quote(t.Schema)}.{Now(t, i.Name)}" : _b._ora ? $"DROP INDEX {Now(t, i.Name)}" : $"DROP INDEX {Now(t, i.Name)} ON {_d.Name(t)}");
+            foreach (var (t, k) in checkDrops.Concat(keyDrops)) _b.Emit($"ALTER TABLE {_d.Name(t)} DROP CONSTRAINT {Now(t, k.Name)}{(_b._ora && k.Kind != ConstraintKind.Check ? " DROP INDEX" : "")}");
         }
 
         public void EmitAlter(ObjectDiff x)
@@ -288,6 +316,11 @@ public sealed class SchemaScriptBuilder
             if (_b._my)
             {
                 AlterMy(t, x.TargetTable!, changes);
+                return;
+            }
+            if (_b._ora)
+            {
+                AlterOra(t, x.TargetTable!, changes);
                 return;
             }
             void Drop(ColumnDef c)
@@ -311,6 +344,88 @@ public sealed class SchemaScriptBuilder
 
             foreach (var (table, k) in _addKeys.Where(a => a.table == x.TargetTable).OrderBy(a => a.k.Kind))
                 _b.Emit($"ALTER TABLE {_d.Name(table)} ADD {_d.ConstraintSql(k)}");
+        }
+
+        void AlterOra(string t, TableDef table, List<SchemaChange> changes)
+        {
+            void Sql(string s) => _b.Emit($"ALTER TABLE {t} {s}");
+            var altered = changes.Where(c => c.Type == ChangeType.AlterColumn && c.SourceColumn!.Generated == null).ToList();
+            var computed = changes.Where(c => c is { Type: ChangeType.AlterColumn, SourceColumn.Generated: not null }).ToList();
+            // Bir hesaplanan kolon değişen kolona dayanıyorsa Oracle değişikliği reddeder; değişmese de sökülüp geri konur.
+            var known = changes.Where(c => c.TargetColumn != null).Select(c => c.TargetColumn!.Name).ToHashSet();
+            var dependent = table.Columns.Where(c => c.Generated != null && !known.Contains(c.Name) && altered.Any(a => c.Generated.Contains(_d.Quote(a.TargetColumn!.Name)))).ToList();
+            foreach (var c in computed.Select(c => c.TargetColumn!).Concat(dependent).Concat(changes.Where(c => c is { Type: ChangeType.DropColumn, TargetColumn.Generated: not null }).Select(c => c.TargetColumn!)))
+                Sql($"DROP COLUMN {_d.Quote(c.Name)}");
+            foreach (var c in changes.Where(c => c.Type == ChangeType.AddColumn && c.SourceColumn!.Generated == null)) Sql($"ADD ({_d.ColumnSql(c.SourceColumn!)})");
+            foreach (var c in altered) AlterOraColumn(t, table, c.SourceColumn!, c.TargetColumn!);
+            foreach (var c in changes.Where(c => c.Type == ChangeType.AddColumn && c.SourceColumn!.Generated != null).Concat(computed).Select(c => c.SourceColumn!).Concat(dependent)) Sql($"ADD ({_d.ColumnSql(c)})");
+            foreach (var c in changes.Where(c => c is { Type: ChangeType.DropColumn, TargetColumn.Generated: null })) Sql($"DROP COLUMN {_d.Quote(c.TargetColumn!.Name)}");
+            foreach (var (_, k) in _addKeys.Where(a => a.table == table).OrderBy(a => a.k.Kind)) Sql($"ADD {_d.ConstraintSql(k)}");
+        }
+
+        void AlterOraColumn(string t, TableDef table, ColumnDef s, ColumnDef o)
+        {
+            var name = _d.Quote(s.Name);
+            void Modify(string what) => _b.Emit($"ALTER TABLE {t} MODIFY ({name} {what})");
+            if (o.Identity != null && s.Identity == null) Modify("DROP IDENTITY");
+            var type = s.Type + (s.Collation is { } cl ? $" COLLATE {cl}" : "");
+            var rebuild = OraRebuild(o.Type, s.Type);
+            if (rebuild)
+            {
+                _b._warnings.Add(L.F($"{table.Key}.{s.Name}: Oracle dolu kolonun tipini {o.Type} → {s.Type} olarak yerinde değiştiremez; veri yeni kolona kopyalanır ve kolon tablonun sonuna geçer."));
+                _b.Emit(OraRebuildSql(t, table.Name, name, type));
+            }
+            else if (s.Type != o.Type || s.Collation != o.Collation) Modify(type);
+            var old = rebuild ? null : o.Default;
+            if (s.Default != old) Modify("DEFAULT " + (s.Default ?? "NULL"));
+            if (s.Identity != null && s.Identity != o.Identity) Modify($"GENERATED {s.Identity} AS IDENTITY");
+            // Anahtar sökülünce ya da DEFAULT ON NULL verilince NULL durumu kendiliğinden değişmiş olabilir; "zaten öyle" hatası zararsızdır.
+            if (s.Nullable != (rebuild || o.Nullable))
+                _b.Emit($"BEGIN\n  EXECUTE IMMEDIATE {_d.Literal($"ALTER TABLE {t} MODIFY ({name} {(s.Nullable ? "NULL" : "NOT NULL")})")};\nEXCEPTION WHEN OTHERS THEN\n  IF SQLCODE NOT IN (-1442, -1451) THEN RAISE; END IF;\nEND;");
+        }
+
+        /// <summary>Kolon doluyken yerinde yapılamayan tip değişikliği (ORA-01439, ORA-01440).</summary>
+        static bool OraRebuild(string from, string to)
+        {
+            if (from == to) return false;
+            var (a, b) = (Data.OracleData.Base(from), Data.OracleData.Base(to));
+            if (a != b) return true;
+            static int[] Args(string t) => t.Contains('(') ? [.. System.Text.RegularExpressions.Regex.Matches(t, @"\d+|\*").Select(m => m.Value == "*" ? 38 : int.Parse(m.Value))] : [];
+            var (x, y) = (Args(from), Args(to));
+            if (a == "NUMBER")
+            {
+                if (y.Length == 0) return false;
+                if (x.Length == 0) return true;
+                var (xs, ys) = (x.ElementAtOrDefault(1), y.ElementAtOrDefault(1));
+                return ys < xs || y[0] - ys < x[0] - xs;
+            }
+            return a is not ("VARCHAR2" or "NVARCHAR2" or "CHAR" or "NCHAR" or "RAW") && x.Zip(y).Any(p => p.Second < p.First);
+        }
+
+        string OraRebuildSql(string t, string table, string column, string type)
+        {
+            const string tmp = "\"DBCOMPARER_TMP\"";
+            string Run(string sql) => $"EXECUTE IMMEDIATE {_d.Literal(sql)};";
+            string Triggers(string how) => $"FOR i IN 1 .. g.COUNT LOOP EXECUTE IMMEDIATE 'ALTER TRIGGER \"' || g(i) || '\" {how}'; END LOOP;";
+            return $"""
+                DECLARE
+                  g SYS.ODCIVARCHAR2LIST;
+                BEGIN
+                  SELECT trigger_name BULK COLLECT INTO g FROM all_triggers WHERE owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND table_owner = owner AND table_name = {_d.Literal(table)} AND status = 'ENABLED';
+                  {Run($"ALTER TABLE {t} ADD ({tmp} {type})")}
+                  {Triggers("DISABLE")}
+                  BEGIN
+                    {Run($"UPDATE {t} SET {tmp} = {column}")}
+                  EXCEPTION WHEN OTHERS THEN
+                    {Triggers("ENABLE")}
+                    {Run($"ALTER TABLE {t} DROP COLUMN {tmp}")}
+                    RAISE;
+                  END;
+                  {Run($"ALTER TABLE {t} DROP COLUMN {column}")}
+                  {Run($"ALTER TABLE {t} RENAME COLUMN {tmp} TO {column}")}
+                  {Triggers("ENABLE")}
+                END;
+                """.ReplaceLineEndings("\n");
         }
 
         /// <summary>Tablodaki tüm değişiklikler tek ALTER TABLE'dır: MySQL'de tek başına ya olur ya olmaz.</summary>

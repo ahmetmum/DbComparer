@@ -4,13 +4,13 @@ using System.Text.Json.Serialization;
 namespace DbComparer.Core.Schema;
 
 [JsonConverter(typeof(JsonStringEnumConverter<DbEngine>))]
-public enum DbEngine { PostgreSql, SqlServer, MySql }
+public enum DbEngine { PostgreSql, SqlServer, MySql, Oracle }
 
 /// <summary>Sıra önemlidir: bağımlılık bilgisi yoksa nesneler bu sırayla oluşturulur, ters sırayla silinir.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ObjectKind>))]
 public enum ObjectKind
 {
-    Role, Schema, Extension, Type, Sequence, Function, Table, View, MaterializedView, Procedure, Trigger, Permission
+    Role, Schema, Extension, Type, Sequence, Function, Package, Table, View, MaterializedView, Procedure, PackageBody, Trigger, Permission
 }
 
 public readonly record struct ObjectKey(ObjectKind Kind, string Schema, string Name)
@@ -48,6 +48,8 @@ public sealed class TableDef
     public string? PartitionBy { get; set; }
     /// <summary>PostgreSQL: "PARTITION OF ana FOR VALUES ..." ifadesinin tamamı.</summary>
     public string? PartitionOf { get; set; }
+    /// <summary>Oracle geçici tablosu: "ON COMMIT DELETE ROWS" ya da "ON COMMIT PRESERVE ROWS".</summary>
+    public string? Temporary { get; set; }
     /// <summary>Dolu ise tablo gösterilir ama otomatik script üretilmez.</summary>
     public string? UnsupportedReason { get; set; }
 

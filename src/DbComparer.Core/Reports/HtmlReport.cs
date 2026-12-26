@@ -91,6 +91,6 @@ public static class ObjectText
     {
         ObjectKind.Role => L.T("Rol"), ObjectKind.Schema => L.T("Şema"), ObjectKind.Extension => L.T("Eklenti"), ObjectKind.Type => L.T("Tip"), ObjectKind.Sequence => "Sequence",
         ObjectKind.Function => L.T("Fonksiyon"), ObjectKind.Table => L.T("Tablo"), ObjectKind.View => "View", ObjectKind.MaterializedView => "Materialized view",
-        ObjectKind.Procedure => L.T("Prosedür"), ObjectKind.Trigger => "Trigger", _ => L.T("Yetki"),
+        ObjectKind.Procedure => L.T("Prosedür"), ObjectKind.Package => "Package", ObjectKind.PackageBody => "Package body", ObjectKind.Trigger => "Trigger", _ => L.T("Yetki"),
     };
 }
