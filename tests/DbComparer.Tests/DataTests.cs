@@ -47,7 +47,7 @@ public class DataTests(ITestOutputHelper log)
         """;
     const string MyDev = """
         INSERT INTO parent VALUES (1,'bir'),(2,'iki'),(50,'elli'),(0,'sifir');
-        INSERT INTO child (code,parent_id,n,f,f4,ts,d,b,j,bi,u,ok,t,y) VALUES ('ı',1,1.5,0.1,0.1,'2026-03-29 03:30:00.123456','2026-12-31',0x00FF27,'{"a": "it''s \\ x"}',b'100000001',18446744073709551615,1,CONCAT(REPEAT('q',9000),'1'),2026),
+        INSERT INTO child (code,parent_id,n,f,f4,ts,d,b,j,bi,u,ok,t,y) VALUES ('ı',1,1.5,0.1,0.1,'2026-03-29 03:30:00.123456','2026-12-31',0x00FF27,'{"a": "it''s \\\\ x"}',b'100000001',18446744073709551615,1,CONCAT(REPEAT('q',9000),'1'),2026),
           ('İ',2,1234567890123456789012345678.0123456789,1.7976931348623157E+308,-1.5e10,NULL,NULL,'',NULL,NULL,NULL,0,'satir1\nsatir2\\son',NULL);
         INSERT INTO child (code,parent_id) VALUES ('z''; DROP TABLE x; --',50),('😀',1),('ﬀ',1),('A',1),('a',1);
         INSERT INTO node VALUES (9,NULL),(1,9),(5,1);

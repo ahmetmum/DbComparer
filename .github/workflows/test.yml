@@ -45,7 +45,7 @@ jobs:
           r=0; wait $a || r=1; wait $b || r=1
           cat core.log ui.log
           # Herkese açık API'den de okunabilsin diye hatalar açıklama olarak yazılır.
-          grep -hE -A25 '^\s+(Failed|Error Message:)' core.log ui.log | grep -vE '^\s+at |Stack Trace|^--' | head -90 | cut -c1-600 | while read -r l; do echo "::error::$l"; done
+          grep -hE -A9 '^\s+(Failed |Error Message:)' core.log ui.log | grep -vE '^\s+at |Stack Trace|^--' | head -90 | cut -c1-600 | while read -r l; do echo "::error::$l"; done
           exit $r
       - uses: actions/upload-artifact@v4
         if: always()
