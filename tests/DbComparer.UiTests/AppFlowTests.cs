@@ -272,6 +272,53 @@ public class AppFlowTests
     }
 
     [Fact]
+    public async Task Pencere_kapatildigi_boyutta_acilir()
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(() =>
+        {
+            MainWindow Open()
+            {
+                var w = new MainWindow();
+                WindowPlacement.Attach(w);
+                w.Show();
+                Dispatcher.UIThread.RunJobs();
+                return w;
+            }
+            void Close(Window w) { w.Close(); Dispatcher.UIThread.RunJobs(); }
+
+            var w = Open();
+            Assert.Equal((1360, 840, WindowState.Normal), (w.Width, w.Height, w.WindowState)); // ilk açılış
+            (w.Width, w.Height) = (1100, 700);
+            Dispatcher.UIThread.RunJobs();
+            Close(w);
+
+            w = Open();
+            Assert.Equal((1100, 700, WindowState.Normal), (w.Width, w.Height, w.WindowState));
+            w.WindowState = WindowState.Maximized;
+            Dispatcher.UIThread.RunJobs();
+            w.WindowState = WindowState.Minimized; // simge durumundayken kapanış
+            Dispatcher.UIThread.RunJobs();
+            Close(w);
+
+            w = Open();
+            Assert.Equal(WindowState.Maximized, w.WindowState);
+            Assert.Contains("\"Width\":1100", File.ReadAllText(Path.Combine(home, "window.json"))); // küçültünce dönülecek boyut
+            Close(w);
+
+            File.WriteAllText(Path.Combine(home, "window.json"), "bozuk");
+            w = Open();
+            Assert.Equal(1360, w.Width);
+            Close(w);
+            return Task.FromResult(true);
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [Fact]
     public async Task Zorunlu_alanlar_bosken_uyarir()
     {
         var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));

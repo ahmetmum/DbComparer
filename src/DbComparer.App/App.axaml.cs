@@ -51,11 +51,15 @@ public partial class App : Application
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    static WindowPlacement? _placement;
+
     /// <summary>Metinler pencere kurulurken okunduğu için dil değişince pencere yenisiyle değiştirilir.</summary>
     static void Open(IClassicDesktopStyleApplicationLifetime desktop, string? path, MainViewModel? previous)
     {
         var old = desktop.MainWindow;
+        _placement?.Save();
         var window = new MainWindow();
+        _placement = WindowPlacement.Attach(window);
         var vm = new MainViewModel(new WindowDialogs(window), previous?.Passwords);
         vm.ChangeLanguage = language =>
         {
@@ -69,7 +73,7 @@ public partial class App : Application
         if (old != null)
         {
             window.WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.Manual;
-            (window.Position, window.Width, window.Height, window.WindowState) = (old.Position, old.Width, old.Height, old.WindowState);
+            window.Position = old.Position;
         }
         desktop.MainWindow = window;
         vm.OpenInitial(path);
