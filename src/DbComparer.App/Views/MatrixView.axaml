@@ -1,33 +1,36 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DbComparer.App.ViewModels"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:DbComparer.App.Views" xmlns:vm="using:DbComparer.App.ViewModels"
              x:Class="DbComparer.App.Views.MatrixView" x:DataType="vm:OverviewViewModel" FontSize="13">
-  <Panel>
-    <StackPanel IsVisible="{Binding !Cards.Count}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
-      <Path Classes="icon" Width="36" Height="36" Data="{StaticResource IconOverview}"/>
-      <TextBlock Classes="h" Text="Tüm ortamlar tek bakışta" TextAlignment="Center" TextWrapping="Wrap"/>
-      <TextBlock Classes="muted" FontSize="13" Text="{Binding Summary}" TextAlignment="Center" TextWrapping="Wrap"/>
-      <Button Classes="accent" Content="Tüm ortamları karşılaştır" Command="{Binding CompareCommand}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
-    </StackPanel>
-  <DockPanel IsVisible="{Binding Cards.Count}">
-    <TextBlock DockPanel.Dock="Top" Classes="page" Text="Ortam özeti" Margin="0,0,0,10"/>
-    <WrapPanel DockPanel.Dock="Top" ItemSpacing="10">
-      <Button Content="Yeniden karşılaştır" Command="{Binding CompareCommand}"/>
-      <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-    </WrapPanel>
-    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Cards}" Margin="0,12,0,4">
-      <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="10" LineSpacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+  <DockPanel>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,18">
+      <StackPanel Spacing="3"><TextBlock Classes="page" Text="{v:T 'Ortam özeti'}"/><TextBlock Classes="sub" Text="{Binding Summary}"/></StackPanel>
+      <Button Grid.Column="1" Classes="accent" Content="{v:T 'Tüm ortamları karşılaştır'}" VerticalAlignment="Center" Command="{Binding CompareCommand}"/>
+    </Grid>
+    <!-- Akış: dev → test → qa → prod. Eksi kenar boşluğu, ilk ortamın kullanılmayan ok payını siler. -->
+    <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Stages}" Margin="-34,0,0,18">
+      <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="vm:EnvironmentCard">
-          <Border Classes="card" Padding="16,12" MinWidth="190" MaxWidth="320">
-            <StackPanel Spacing="6">
-              <TextBlock Text="{Binding Env.Name}" FontWeight="SemiBold"/>
-              <Border Classes="badge" Classes.add="{Binding IsSame}" Classes.del="{Binding IsError}" HorizontalAlignment="Left"><TextBlock Text="{Binding Text}" TextWrapping="Wrap"/></Border>
-              <Button Content="Farkları aç" Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenCommand}" CommandParameter="{Binding Env}" IsVisible="{Binding !IsSame}"/>
-            </StackPanel>
-          </Border>
+        <DataTemplate x:DataType="vm:StageVm">
+          <Grid ColumnDefinitions="34,*">
+            <Path Classes="icon" Height="12" Width="22" StrokeThickness="2" Data="{StaticResource IconArrow}" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !IsFirst}"/>
+            <Button Grid.Column="1" Classes="tile" Classes.dev="{Binding Env.IsDev}" Classes.test="{Binding Env.IsTest}" Classes.qa="{Binding Env.IsQa}" Classes.prod="{Binding Env.IsProd}"
+                    IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}" ToolTip.Tip="{v:T 'Bu ortamı hedef seç ve şema farklarını aç'}"
+                    Command="{Binding $parent[UserControl].((vm:OverviewViewModel)DataContext).OpenCommand}" CommandParameter="{Binding Env}">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="stage" Text="{Binding Env.Name}" FontWeight="Bold" FontSize="18" TextTrimming="CharacterEllipsis"/>
+                  <Path Grid.Column="1" Classes="icon small" Data="{StaticResource IconChevron}" VerticalAlignment="Center" IsVisible="{Binding CanOpen}"/>
+                </Grid>
+                <TextBlock Classes="muted" Text="{Binding Env.InfoLine}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Env.InfoTip}" IsVisible="{Binding Env.InfoLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <Border Classes="badge" Classes.add="{Binding IsSame}" Classes.del="{Binding IsError}" Classes.plain="{Binding IsPlain}" HorizontalAlignment="Left"><TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text}"/></Border>
+              </StackPanel>
+            </Button>
+          </Grid>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" IsVisible="{Binding Rows.Count}" Margin="0,8,0,0" CanUserResizeColumns="True" CanUserSortColumns="False" GridLinesVisibility="Horizontal" BorderBrush="{DynamicResource Line}" BorderThickness="1"/>
+    <TextBlock DockPanel.Dock="Top" Classes="warn" Text="{Binding VersionNote}" Margin="0,-6,0,12" IsVisible="{Binding VersionNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <Panel>
+    <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" IsVisible="{Binding Rows.Count}" CanUserResizeColumns="True" CanUserSortColumns="False" GridLinesVisibility="Horizontal"/>
+    </Panel>
   </DockPanel>
-  </Panel>
 </UserControl>

@@ -23,10 +23,10 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
     {
         w.Write($"-- DbComparer {DateTime.Now:yyyy-MM-dd HH:mm}\n");
         if (title != null) w.Write($"-- {title.ReplaceLineEndings(" ")}\n");
-        foreach (var x in warnings) w.Write($"-- UYARI: {x.ReplaceLineEndings(" ")}\n");
+        foreach (var x in warnings) w.Write(L.F($"-- UYARI: {x.ReplaceLineEndings(" ")}\n"));
         // psql, Windows'ta dosyayı yerel kod sayfasıyla okur; Türkçe karakterler bozulmasın.
         if (engine == DbEngine.PostgreSql) w.Write("\nSET client_encoding = 'UTF8';\n");
-        else w.Write("-- sqlcmd ile çalıştırırken -x ver (verideki $(...) değişken sanılmasın) ve -b ile hata kodunu al.\n");
+        else w.Write(L.T("-- sqlcmd ile çalıştırırken -x ver (verideki $(...) değişken sanılmasın) ve -b ile hata kodunu al.\n"));
         foreach (var x in PreStatements) w.Write($"\n{x};\n");
         // GO ile ayrılan batch'lerde hata sonrası kalanlar işlem dışında çalışmasın diye her adımda işlem kontrol edilir.
         w.Write(engine == DbEngine.PostgreSql ? $"\nBEGIN;\n{PgSettings}\n" : $"\n{MsSettings}\nBEGIN TRANSACTION;\nGO\n");
@@ -34,7 +34,7 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
         var i = 0;
         foreach (var s in statements)
         {
-            if (n > maxChars) { w.Write($"\n-- … önizleme kısaltıldı, {statements.Count - i} ifade daha var. Tamamı için dosyaya kaydet.\n"); break; }
+            if (n > maxChars) { w.Write(L.F($"\n-- … önizleme kısaltıldı, {statements.Count - i} ifade daha var. Tamamı için dosyaya kaydet.\n")); break; }
             i++;
             n += s.Sql.Length;
             w.Write('\n');
@@ -61,7 +61,7 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
     /// <summary>Tümünü tek işlemde çalıştırır; hata olursa <see cref="PreStatements"/> dışında hiçbir değişiklik kalmaz.</summary>
     public async Task ExecuteAsync(DbConnector connector, IProgress<(int done, int total)>? progress = null, CancellationToken ct = default)
     {
-        if (connector.Engine != engine) throw new InvalidOperationException("Script ile bağlantının motoru farklı.");
+        if (connector.Engine != engine) throw new InvalidOperationException(L.T("Script ile bağlantının motoru farklı."));
         await using var c = await connector.OpenAsync(ct);
         // Trigger ve fonksiyonlar uygulamanın alışık olduğu search_path ile çalışsın; bizim SQL'imiz hep tam adlıdır.
         await DbConnector.ExecAsync(c, null, engine == DbEngine.PostgreSql ? "RESET search_path" : MsSettings, ct);
@@ -75,10 +75,10 @@ public sealed class DeployScript(DbEngine engine, List<DeployStatement> statemen
             try { rows = await DbConnector.ExecAsync(c, tx, s.Sql, ct); }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                throw new DeployException($"{e.Message}\n\nHata veren ifade ({i + 1}/{statements.Count}):\n{Short(s.Sql)}", e);
+                throw new DeployException(L.F($"{e.Message}\n\nHata veren ifade ({i + 1}/{statements.Count}):\n{Short(s.Sql)}"), e);
             }
             if (s.ExpectedRows is { } want && rows >= 0 && rows < want)
-                throw new DeployException($"{want} satır etkilenmeliydi, {rows} satır etkilendi. Hedef, karşılaştırmadan sonra değişmiş olabilir; yeniden karşılaştır.\n\n{Short(s.Sql)}");
+                throw new DeployException(L.F($"{want} satır etkilenmeliydi, {rows} satır etkilendi. Hedef, karşılaştırmadan sonra değişmiş olabilir; yeniden karşılaştır.\n\n{Short(s.Sql)}"));
             progress?.Report((i + 1, statements.Count));
         }
         await tx.CommitAsync(ct);

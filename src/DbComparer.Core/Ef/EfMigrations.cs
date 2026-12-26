@@ -44,7 +44,7 @@ public static partial class EfMigrations
     /// <param name="context">Verilirse başka bir DbContext'e ait olduğu belli olan migration'lar sayılmaz.</param>
     public static HashSet<string> ScanProject(string folder, string? context = null)
     {
-        if (!Directory.Exists(folder)) throw new DirectoryNotFoundException($"EF proje klasörü bulunamadı: {folder}");
+        if (!Directory.Exists(folder)) throw new DirectoryNotFoundException(L.F($"EF proje klasörü bulunamadı: {folder}"));
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
         foreach (var f in Directory.EnumerateFiles(folder, "*.cs", opts))
@@ -81,10 +81,10 @@ public static partial class EfMigrations
                 Id = id, InCode = inCode, Applied = applied, State = state,
                 Note = state switch
                 {
-                    EfRowState.MissingInCode => "Veritabanında var, kodda yok (silinmiş ya da başka branch'te)",
-                    EfRowState.OutOfOrder => "Atlanmış: aynı ortamda daha yeni bir migration uygulanmış",
-                    EfRowState.Pending => "Bekliyor",
-                    _ => "Tamam",
+                    EfRowState.MissingInCode => L.T("Veritabanında var, kodda yok (silinmiş ya da başka branch'te)"),
+                    EfRowState.OutOfOrder => L.T("Atlanmış: aynı ortamda daha yeni bir migration uygulanmış"),
+                    EfRowState.Pending => L.T("Bekliyor"),
+                    _ => L.T("Tamam"),
                 },
             };
         })];

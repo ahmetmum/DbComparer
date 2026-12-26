@@ -1,42 +1,44 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DbComparer.App.ViewModels"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:DbComparer.App.Views" xmlns:vm="using:DbComparer.App.ViewModels"
              x:Class="DbComparer.App.Views.EfView" x:DataType="vm:EfViewModel" FontSize="13">
   <DockPanel>
-    <TextBlock DockPanel.Dock="Top" Classes="page" Text="EF migration" Margin="0,0,0,10"/>
-    <Border DockPanel.Dock="Top" Classes="card" Padding="14,10" Margin="0,0,0,12">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,16">
+      <TextBlock Classes="page" Text="EF migration" VerticalAlignment="Center"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="accent" Content="{v:T 'Durumu kontrol et'}" Command="{Binding CheckCommand}"/>
+          <Button Command="{Binding ApplyPendingCommand}" ToolTip.Tip="{v:T 'EF projesini derleyip SQL\'i üretir; önizleme ve onaydan sonra yukarıdaki hedefe uygular.'}">
+            <TextBlock Text="{Binding Main.Target.Name, StringFormat={v:T 'Bekleyenleri uygula: {0}…'}, FallbackValue={v:T 'Bekleyenleri uygula…'}}"/></Button>
+          <Button Content="{v:T 'Elle değişiklikleri ara…'}" Command="{Binding CheckDriftCommand}" ToolTip.Tip="{v:T 'Her ortamı, ona uygulanmış migration\'lardan kurulan geçici bir veritabanıyla karşılaştırır.'}"/>
+      </StackPanel>
+    </Grid>
+    <Border DockPanel.Dock="Top" Classes="card" Padding="16,12" Margin="0,0,0,14">
       <StackPanel Spacing="10">
         <WrapPanel ItemSpacing="14" LineSpacing="8">
-          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="Migration projesi"/>
-            <Button Content="{Binding ProjectPath, TargetNullValue='Klasör seç…'}" ToolTip.Tip="{Binding ProjectPath}" Command="{Binding PickProjectCommand}" MaxWidth="300"/></StackPanel>
-          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="Başlangıç projesi (farklıysa)"/>
-            <StackPanel Orientation="Horizontal"><Button Content="{Binding StartupPath, TargetNullValue='Aynı proje'}" ToolTip.Tip="{Binding StartupPath}" Command="{Binding PickStartupCommand}" MaxWidth="260"/>
-              <Button Classes="quiet" Content="Temizle" Command="{Binding ClearStartupCommand}" IsVisible="{Binding StartupPath, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel></StackPanel>
-          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="DbContext (birden çoksa)"/><TextBox Text="{Binding Context}" PlaceholderText="Otomatik" Width="150"/></StackPanel>
-          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="Geçici veritabanı sunucusu"/>
-            <ComboBox ItemsSource="{Binding ShadowServers}" SelectedItem="{Binding ShadowServer}" DisplayMemberBinding="{Binding Name, DataType=vm:EnvironmentVm}" Width="170"/></StackPanel>
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="{v:T 'Migration projesi'}"/>
+            <Button Content="{Binding ProjectPath, TargetNullValue={v:T 'Klasör seç…'}}" ToolTip.Tip="{Binding ProjectPath}" Background="{DynamicResource Panel}" Command="{Binding PickProjectCommand}" MaxWidth="300"/></StackPanel>
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="{v:T 'Başlangıç projesi (farklıysa)'}"/>
+            <StackPanel Orientation="Horizontal"><Button Content="{Binding StartupPath, TargetNullValue={v:T 'Aynı proje'}}" ToolTip.Tip="{Binding StartupPath}" Background="{DynamicResource Panel}" Command="{Binding PickStartupCommand}" MaxWidth="260"/>
+              <Button Classes="quiet" Content="{v:T 'Temizle'}" Command="{Binding ClearStartupCommand}" IsVisible="{Binding StartupPath, Converter={x:Static ObjectConverters.IsNotNull}}"/></StackPanel></StackPanel>
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="{v:T 'DbContext (birden çoksa)'}"/><TextBox Background="{DynamicResource Panel}" Text="{Binding Context}" PlaceholderText="{v:T 'Otomatik'}" Width="150"/></StackPanel>
+          <StackPanel Spacing="3"><TextBlock Classes="muted" Text="{v:T 'Geçici veritabanı sunucusu'}"/>
+            <ComboBox Background="{DynamicResource Panel}" ItemsSource="{Binding ShadowServers}" SelectedItem="{Binding ShadowServer}" DisplayMemberBinding="{Binding Name, DataType=vm:EnvironmentVm}" Width="170"/></StackPanel>
         </WrapPanel>
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Classes="accent" Content="Migration durumunu kontrol et" Command="{Binding CheckCommand}"/>
-          <Button Command="{Binding ApplyPendingCommand}" ToolTip.Tip="EF projesini derleyip SQL'i üretir; önizleme ve onaydan sonra yukarıdaki hedefe uygular.">
-            <TextBlock Text="{Binding Main.Target.Name, StringFormat='Bekleyenleri uygula: {0}…', FallbackValue='Bekleyenleri uygula…'}"/></Button>
-          <Button Content="Elle yapılmış değişiklikleri ara…" Command="{Binding CheckDriftCommand}" ToolTip.Tip="Her ortamı, ona uygulanmış migration'lardan kurulan geçici bir veritabanıyla karşılaştırır."/>
-        </StackPanel>
       </StackPanel>
     </Border>
     <TabControl SelectedIndex="{Binding View}" Padding="0">
-      <TabItem Header="Migration durumu" FontSize="14">
+      <TabItem Header="{v:T 'Migration durumu'}">
         <DockPanel Margin="0,10,0,0">
           <TextBlock DockPanel.Dock="Top" Text="{Binding Summary}" FontWeight="SemiBold"/>
           <TextBlock DockPanel.Dock="Bottom" Classes="warn" Text="{Binding Notes}" Margin="0,6,0,0"/>
-          <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" IsVisible="{Binding Rows.Count}" Margin="0,8,0,0" CanUserResizeColumns="True" CanUserSortColumns="False" GridLinesVisibility="Horizontal" BorderBrush="{DynamicResource Line}" BorderThickness="1"/>
+          <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" IsVisible="{Binding Rows.Count}" Margin="0,8,0,0" CanUserResizeColumns="True" CanUserSortColumns="False" GridLinesVisibility="Horizontal"/>
         </DockPanel>
       </TabItem>
-      <TabItem Header="Elle değişiklikler" FontSize="14">
+      <TabItem Header="{v:T 'Elle değişiklikler'}">
         <DockPanel Margin="0,10,0,0">
           <TextBlock DockPanel.Dock="Top" Text="{Binding DriftSummary, TargetNullValue=''}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock DockPanel.Dock="Top" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !DriftSummary.Length}" Text="Her ortamı, ona uygulanmış migration'lardan kurulan geçici bir veritabanıyla karşılaştırır. Migration'lardan gelmeyen her fark burada listelenir."/>
+          <TextBlock DockPanel.Dock="Top" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !DriftSummary.Length}" Text="{v:T 'Her ortamı, ona uygulanmış migration\'lardan kurulan geçici bir veritabanıyla karşılaştırır. Migration\'lardan gelmeyen her fark burada listelenir.'}"/>
           <TextBlock DockPanel.Dock="Bottom" Classes="warn" Text="{Binding DriftNotes}" Margin="0,6,0,0"/>
-          <Grid ColumnDefinitions="400,14,*" Margin="0,8,0,0" IsVisible="{Binding Drifts.Count}">
-            <ListBox ItemsSource="{Binding Drifts}" SelectedItem="{Binding SelectedDrift}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+          <Grid ColumnDefinitions="400,33,*" Margin="0,8,0,0" IsVisible="{Binding Drifts.Count}">
+            <ListBox ItemsSource="{Binding Drifts}" SelectedItem="{Binding SelectedDrift}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:DriftVm">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -47,11 +49,11 @@
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <GridSplitter Grid.Column="1" Background="Transparent"/>
+            <Border Grid.Column="1" Classes="rule"/><GridSplitter Grid.Column="1" Background="Transparent"/>
             <DockPanel Grid.Column="2" DataContext="{Binding SelectedDrift}" x:DataType="vm:DriftVm" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
               <Border DockPanel.Dock="Top" Classes="card" Padding="12,8" Margin="0,0,0,8" IsVisible="{Binding HasDetails}"><SelectableTextBlock Text="{Binding Details}" TextWrapping="Wrap"/></Border>
-              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" Margin="4,0,0,4"><TextBlock Classes="muted" Text="Migration'lara göre olması gereken"/><TextBlock Grid.Column="1" Classes="muted" Text="Ortamdaki gerçek hali"/></Grid>
-              <ListBox Classes="code" ItemsSource="{Binding Lines}" BorderBrush="{DynamicResource Line}" BorderThickness="1" FontFamily="{StaticResource Mono}" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" Margin="4,0,0,4"><TextBlock Classes="muted" Text="{v:T 'Migration\'lara göre olması gereken'}"/><TextBlock Grid.Column="1" Classes="muted" Text="{v:T 'Ortamdaki gerçek hali'}"/></Grid>
+              <ListBox Classes="code" ItemsSource="{Binding Lines}" FontFamily="{StaticResource Mono}" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:DiffLine">
                 <Grid ColumnDefinitions="*,2,*">

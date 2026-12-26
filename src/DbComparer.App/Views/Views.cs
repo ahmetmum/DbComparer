@@ -1,3 +1,4 @@
+using DbComparer.Core;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
@@ -12,6 +13,17 @@ namespace DbComparer.App.Views;
 public partial class MainWindow : Window { public MainWindow() => InitializeComponent(); }
 public partial class SchemaView : UserControl { public SchemaView() => InitializeComponent(); }
 
+/// <summary>XAML'de çeviri: Text="{v:T 'Ortam özeti'}"</summary>
+public sealed class TExtension(string key) : Avalonia.Markup.Xaml.MarkupExtension
+{
+    public override object ProvideValue(IServiceProvider serviceProvider) => Core.L.T(key);
+}
+
+public static class Convert
+{
+    public static readonly Avalonia.Data.Converters.IValueConverter FileName = new Avalonia.Data.Converters.FuncValueConverter<string, string>(p => Path.GetFileNameWithoutExtension(p) ?? "");
+}
+
 static class Columns
 {
     public static DataGridTemplateColumn Make<T>(string header, Func<T, Control> cell, double? width = null) where T : class => new()
@@ -20,7 +32,7 @@ static class Columns
         CellTemplate = new FuncDataTemplate<T>((x, _) => x == null ? new Panel() : cell(x)),
     };
 
-    public static TextBlock Text(string s) => new() { Text = s, Margin = new Thickness(8, 3), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    public static TextBlock Text(string s) => new() { Text = s, FontSize = 13, Margin = new Thickness(8, 3), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
     public static Border Badge(string s, bool add, bool del)
     {
@@ -35,8 +47,8 @@ static class Columns
     public static void Matrix(DataGrid grid, List<string> envs, bool showKind)
     {
         grid.Columns.Clear();
-        if (showKind) grid.Columns.Add(Make<MatrixRow>("Tür", r => Text(r.Kind)));
-        grid.Columns.Add(Make<MatrixRow>(showKind ? "Nesne" : "Migration", r => Text(r.Name), 420));
+        if (showKind) grid.Columns.Add(Make<MatrixRow>(L.T("Tür"), r => Text(r.Kind)));
+        grid.Columns.Add(Make<MatrixRow>(showKind ? L.T("Nesne") : "Migration", r => Text(r.Name), 420));
         for (var i = 0; i < envs.Count; i++)
         {
             var n = i;
@@ -96,18 +108,18 @@ public partial class DataView : UserControl
                 c.IsCheckedChanged += (_, _) => r.Selected = c.IsChecked == true;
                 return c;
             }));
-            Grid.Columns.Add(Columns.Make<RowVm>("İşlem", r => Columns.Badge(r.State, r.IsNew, r.IsExtra)));
+            Grid.Columns.Add(Columns.Make<RowVm>(L.T("İşlem"), r => Columns.Badge(r.State, r.IsNew, r.IsExtra)));
             for (var i = 0; i < spec.Columns.Count; i++)
             {
                 var n = i;
                 var name = spec.Columns[i].Name;
-                Grid.Columns.Add(Columns.Make<RowVm>(spec.KeyColumns.Contains(name) ? $"{name} (anahtar)" : name, r =>
+                Grid.Columns.Add(Columns.Make<RowVm>(spec.KeyColumns.Contains(name) ? L.F($"{name} (anahtar)") : name, r =>
                 {
                     var cell = r.Cell(n);
                     if (!cell.Changed) return Columns.Text(cell.Text);
                     var b = new Border { Child = Columns.Text($"{cell.Old} → {cell.Text}") };
                     b.Classes.Add("mod");
-                    ToolTip.SetTip(b, $"Hedef: {cell.Old}\nKaynak: {cell.Text}");
+                    ToolTip.SetTip(b, L.F($"Hedef: {cell.Old}\nKaynak: {cell.Text}"));
                     return b;
                 }));
             }

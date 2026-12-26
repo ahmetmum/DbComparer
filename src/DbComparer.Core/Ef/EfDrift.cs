@@ -24,9 +24,9 @@ public static partial class EfDrift
     public static async Task<List<EfDriftResult>> CheckAsync(EfProject project, DbConnector server, IReadOnlyList<(string name, DbConnector k)> envs,
         CompareOptions? options = null, IProgress<string>? progress = null, CancellationToken ct = default)
     {
-        progress?.Report("EF projesi derleniyor…");
+        progress?.Report(L.T("EF projesi derleniyor…"));
         var code = await EfTool.ListMigrationsAsync(project, ct);
-        if (code.Count == 0) throw new EfToolException("Projede hiç migration bulunamadı.");
+        if (code.Count == 0) throw new EfToolException(L.T("Projede hiç migration bulunamadı."));
         var shadows = new Dictionary<string, DbSchema>();
         var results = new List<EfDriftResult>();
         foreach (var (name, k) in envs)
@@ -34,27 +34,27 @@ public static partial class EfDrift
             ct.ThrowIfCancellationRequested();
             try
             {
-                progress?.Report($"{name}: migration geçmişi okunuyor…");
+                progress?.Report(L.F($"{name}: migration geçmişi okunuyor…"));
                 var history = await EfMigrations.ReadHistoryAsync(k, ct);
-                if (history == null || history.Applied.Count == 0) { results.Add(new() { Error = "EF migration geçmişi yok; denetlenemedi." }); continue; }
+                if (history == null || history.Applied.Count == 0) { results.Add(new() { Error = L.T("EF migration geçmişi yok; denetlenemedi.") }); continue; }
                 var applied = code.Where(history.Applied.ContainsKey).ToList();
                 var unknown = history.Applied.Keys.Except(code).Order(StringComparer.Ordinal).ToList();
-                if (applied.Count == 0) { results.Add(new() { Error = "Uygulanmış migration'ların hiçbiri bu projede yok. Proje ya da DbContext yanlış olabilir." }); continue; }
+                if (applied.Count == 0) { results.Add(new() { Error = L.T("Uygulanmış migration'ların hiçbiri bu projede yok. Proje ya da DbContext yanlış olabilir.") }); continue; }
 
                 var key = string.Join('\n', applied);
                 if (!shadows.TryGetValue(key, out var expected))
                 {
-                    progress?.Report($"{name}: {applied.Count} migration'dan geçici veritabanı kuruluyor…");
+                    progress?.Report(L.F($"{name}: {applied.Count} migration'dan geçici veritabanı kuruluyor…"));
                     var scripts = new List<string>();
                     foreach (var (from, to) in Ranges(code, applied)) scripts.Add(await EfTool.ScriptAsync(project, from, to, ct));
                     shadows[key] = expected = await BuildShadowAsync(server, scripts, ct);
                 }
-                progress?.Report($"{name}: karşılaştırılıyor…");
+                progress?.Report(L.F($"{name}: karşılaştırılıyor…"));
                 var actual = await SchemaReader.ReadAsync(k, ct);
                 var notes = new List<string>();
-                if (unknown.Count > 0) notes.Add($"Kodda olmayan migration'lar uygulanmış, etkileri 'elle değişiklik' gibi görünür: {string.Join(", ", unknown)}");
+                if (unknown.Count > 0) notes.Add(L.F($"Kodda olmayan migration'lar uygulanmış, etkileri 'elle değişiklik' gibi görünür: {string.Join(", ", unknown)}"));
                 if (Major(expected.ServerVersion) != Major(actual.ServerVersion))
-                    notes.Add($"Geçici veritabanının sunucu sürümü farklı ({expected.ServerVersion} / {actual.ServerVersion}); tanımların yazımı farklı görünebilir.");
+                    notes.Add(L.F($"Geçici veritabanının sunucu sürümü farklı ({expected.ServerVersion} / {actual.ServerVersion}); tanımların yazımı farklı görünebilir."));
                 results.Add(new()
                 {
                     Notes = notes,
@@ -89,7 +89,7 @@ public static partial class EfDrift
         await using (var admin = await server.OpenAsync(ct))
         {
             try { await DbConnector.ExecAsync(admin, null, $"CREATE DATABASE {name}", ct); }
-            catch (System.Data.Common.DbException e) { throw new EfToolException($"Geçici veritabanı açılamadı (seçilen sunucuda CREATE DATABASE yetkisi gerekir):\n{e.Message}", e); }
+            catch (System.Data.Common.DbException e) { throw new EfToolException(L.F($"Geçici veritabanı açılamadı (seçilen sunucuda CREATE DATABASE yetkisi gerekir):\n{e.Message}"), e); }
         }
         try
         {
@@ -101,7 +101,7 @@ public static partial class EfDrift
                 {
                     if (string.IsNullOrWhiteSpace(batch)) continue;
                     try { await DbConnector.ExecAsync(c, null, batch, ct); }
-                    catch (System.Data.Common.DbException e) { throw new EfToolException($"Migration'lar boş veritabanında çalışmadı:\n{e.Message}", e); }
+                    catch (System.Data.Common.DbException e) { throw new EfToolException(L.F($"Migration'lar boş veritabanında çalışmadı:\n{e.Message}"), e); }
                 }
             }
             return await SchemaReader.ReadAsync(shadow, ct);
@@ -115,7 +115,7 @@ public static partial class EfDrift
                 if (!pg) await DbConnector.ExecAsync(admin, null, $"ALTER DATABASE {name} SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
                 await DbConnector.ExecAsync(admin, null, $"DROP DATABASE {name}");
             }
-            catch (System.Data.Common.DbException e) { throw new EfToolException($"Geçici veritabanı '{name}' silinemedi, elle silmen gerekiyor:\n{e.Message}", e); }
+            catch (System.Data.Common.DbException e) { throw new EfToolException(L.F($"Geçici veritabanı '{name}' silinemedi, elle silmen gerekiyor:\n{e.Message}"), e); }
         }
     }
 

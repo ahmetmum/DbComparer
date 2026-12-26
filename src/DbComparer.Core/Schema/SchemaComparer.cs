@@ -62,7 +62,7 @@ public static partial class SchemaComparer
 {
     public static SchemaComparison Compare(DbSchema source, DbSchema target, CompareOptions? options = null)
     {
-        if (source.Engine != target.Engine) throw new ArgumentException("Farklı motorlar karşılaştırılamaz.");
+        if (source.Engine != target.Engine) throw new ArgumentException(L.T("Farklı motorlar karşılaştırılamaz."));
         options ??= new();
         var d = SqlDialect.For(source.Engine);
         var diffs = new List<ObjectDiff>();
@@ -81,7 +81,7 @@ public static partial class SchemaComparer
         foreach (var t in tt.Values) diffs.Add(new()
         {
             Key = t.Key, State = DiffState.OnlyInTarget, TargetTable = t, TargetSql = d.DisplaySql(t),
-            Changes = [new() { Type = ChangeType.DropObject, Description = "Tabloyu sil", Warning = "Tablodaki tüm veri silinir." }],
+            Changes = [new() { Type = ChangeType.DropObject, Description = L.T("Tabloyu sil"), Warning = L.T("Tablodaki tüm veri silinir.") }],
         });
 
         // Aynı adlı aşırı yüklemeler ad+parametre ile ayrışır; yine de çift anahtar gelirse ilki alınır.
@@ -99,7 +99,7 @@ public static partial class SchemaComparer
         foreach (var t in to.Values) diffs.Add(new()
         {
             Key = t.Key, State = DiffState.OnlyInTarget, TargetObject = t, TargetSql = d.DisplaySql(t),
-            Changes = [new() { Type = ChangeType.DropObject, Description = t.Kind == ObjectKind.Permission ? "Yetkiyi geri al" : "Nesneyi sil" }],
+            Changes = [new() { Type = ChangeType.DropObject, Description = t.Kind == ObjectKind.Permission ? L.T("Yetkiyi geri al") : L.T("Nesneyi sil") }],
         });
 
         diffs = [.. diffs.OrderBy(x => x.Key.Kind).ThenBy(x => x.Key.Schema, StringComparer.Ordinal).ThenBy(x => x.Key.Name, StringComparer.Ordinal)];
@@ -111,17 +111,17 @@ public static partial class SchemaComparer
     }
 
     static List<SchemaChange> CreateTable(TableDef s) => s.UnsupportedReason is { } why
-        ? [Manual($"Tablo oluşturulmalı: {why} için otomatik script üretilmiyor")]
-        : [new() { Type = ChangeType.CreateObject, Description = "Tabloyu oluştur" }];
+        ? [Manual(L.F($"Tablo oluşturulmalı: {why} için otomatik script üretilmiyor"))]
+        : [new() { Type = ChangeType.CreateObject, Description = L.T("Tabloyu oluştur") }];
 
     static List<SchemaChange> CreateObject(ScriptObject s, DbSchema target)
     {
         var missing = s.Principal != null && !target.Principals.Contains(s.Principal);
         return [new()
         {
-            Type = ChangeType.CreateObject, Description = s.Kind == ObjectKind.Permission ? "Yetkiyi ver" : "Nesneyi oluştur",
-            Warning = missing ? $"'{s.Principal}' hedefte yok; önce rol/kullanıcı oluşturulmalı."
-                : s.Kind == ObjectKind.Role && target.Engine == DbEngine.PostgreSql ? "Rol parolasız oluşturulur; giriş yapacaksa parolayı elle ver." : null,
+            Type = ChangeType.CreateObject, Description = s.Kind == ObjectKind.Permission ? L.T("Yetkiyi ver") : L.T("Nesneyi oluştur"),
+            Warning = missing ? L.F($"'{s.Principal}' hedefte yok; önce rol/kullanıcı oluşturulmalı.")
+                : s.Kind == ObjectKind.Role && target.Engine == DbEngine.PostgreSql ? L.T("Rol parolasız oluşturulur; giriş yapacaksa parolayı elle ver.") : null,
         }];
     }
 
@@ -136,20 +136,20 @@ public static partial class SchemaComparer
             if (s is { Kind: ObjectKind.Type, EnumLabels: { } sl } && t.EnumLabels is { } tl && IsSubsequence(tl, sl))
                 list.Add(new()
                 {
-                    Type = ChangeType.AddEnumValues, Description = $"Enum'a değer ekle: {string.Join(", ", sl.Except(tl))}",
-                    Warning = "Ana işlemden önce ayrı eklenir; aktarımın kalanı hata verip geri alınsa bile yeni değerler kalır.",
+                    Type = ChangeType.AddEnumValues, Description = L.F($"Enum'a değer ekle: {string.Join(", ", sl.Except(tl))}"),
+                    Warning = L.T("Ana işlemden önce ayrı eklenir; aktarımın kalanı hata verip geri alınsa bile yeni değerler kalır."),
                 });
-            else if (s.Kind == ObjectKind.Type) list.Add(Manual("Tip tanımı farklı: tipi kullanan nesneler nedeniyle elle değiştirilmeli"));
-            else if (s.Kind == ObjectKind.Role) list.Add(Manual("Rol özellikleri farklı: elle değiştirilmeli"));
-            else if (s.Kind == ObjectKind.Extension) list.Add(Manual("Eklentinin şeması farklı: elle değiştirilmeli"));
+            else if (s.Kind == ObjectKind.Type) list.Add(Manual(L.T("Tip tanımı farklı: tipi kullanan nesneler nedeniyle elle değiştirilmeli")));
+            else if (s.Kind == ObjectKind.Role) list.Add(Manual(L.T("Rol özellikleri farklı: elle değiştirilmeli")));
+            else if (s.Kind == ObjectKind.Extension) list.Add(Manual(L.T("Eklentinin şeması farklı: elle değiştirilmeli")));
             else list.Add(new()
             {
-                Type = ChangeType.ReplaceObject, Description = "Tanımı güncelle",
-                Warning = s.Kind == ObjectKind.Sequence && d.ReplaceSql(s, t) == null ? "Sequence silinip yeniden oluşturulur; sayaç başa döner." : null,
+                Type = ChangeType.ReplaceObject, Description = L.T("Tanımı güncelle"),
+                Warning = s.Kind == ObjectKind.Sequence && d.ReplaceSql(s, t) == null ? L.T("Sequence silinip yeniden oluşturulur; sayaç başa döner.") : null,
             });
         }
         if (s.OwnedBySql != t.OwnedBySql)
-            list.Add(new() { Type = ChangeType.SetSequenceOwner, Description = s.OwnedBySql == null ? "Sequence sahipliğini kaldır" : "Sequence sahipliğini ayarla" });
+            list.Add(new() { Type = ChangeType.SetSequenceOwner, Description = s.OwnedBySql == null ? L.T("Sequence sahipliğini kaldır") : L.T("Sequence sahipliğini ayarla") });
         return list;
     }
 
@@ -157,8 +157,8 @@ public static partial class SchemaComparer
     {
         var list = new List<SchemaChange>();
         var why = s.UnsupportedReason ?? t.UnsupportedReason;
-        if (s.UnsupportedReason != t.UnsupportedReason) list.Add(Manual($"Tablo türü farklı: {s.UnsupportedReason ?? "normal"} / {t.UnsupportedReason ?? "normal"}"));
-        if (s.PartitionBy != t.PartitionBy || s.PartitionOf != t.PartitionOf) list.Add(Manual("Bölümleme (partition) tanımı farklı: elle değiştirilmeli"));
+        if (s.UnsupportedReason != t.UnsupportedReason) list.Add(Manual(L.F($"Tablo türü farklı: {s.UnsupportedReason ?? "normal"} / {t.UnsupportedReason ?? "normal"}")));
+        if (s.PartitionBy != t.PartitionBy || s.PartitionOf != t.PartitionOf) list.Add(Manual(L.T("Bölümleme (partition) tanımı farklı: elle değiştirilmeli")));
 
         // Partition'ın kolonları ana tablodan gelir.
         if (s.PartitionOf == null || t.PartitionOf == null)
@@ -171,22 +171,22 @@ public static partial class SchemaComparer
                     var risky = c is { Nullable: false, Default: null, Identity: null, Generated: null };
                     list.Add(new()
                     {
-                        Type = ChangeType.AddColumn, Description = $"Kolon ekle: {d.ColumnSql(c)}", SourceColumn = c,
-                        Warning = risky ? "NOT NULL ve varsayılan değeri yok; tabloda satır varsa hata verir." : null,
+                        Type = ChangeType.AddColumn, Description = L.F($"Kolon ekle: {d.ColumnSql(c)}"), SourceColumn = c,
+                        Warning = risky ? L.T("NOT NULL ve varsayılan değeri yok; tabloda satır varsa hata verir.") : null,
                     });
                     continue;
                 }
                 var what = ColumnDifferences(c, old, o);
                 if (what.Count == 0) continue;
                 var text = $"{c.Name}: {string.Join("; ", what.Select(w => w.text))}";
-                if (what.Any(w => w.manual)) { list.Add(Manual($"Kolon elle değiştirilmeli — {text}")); continue; }
+                if (what.Any(w => w.manual)) { list.Add(Manual(L.F($"Kolon elle değiştirilmeli — {text}"))); continue; }
                 string? warn = null;
-                if (c.Type != old.Type) warn = "Tip değişiyor; mevcut veri yeni tipe sığmazsa hata verir ya da hassasiyet kaybolabilir.";
-                if (!c.Nullable && old.Nullable) warn = (warn == null ? "" : warn + " ") + "NOT NULL oluyor; hedefte NULL değer varsa hata verir.";
-                list.Add(new() { Type = ChangeType.AlterColumn, Description = $"Kolonu değiştir — {text}", SourceColumn = c, TargetColumn = old, Warning = warn });
+                if (c.Type != old.Type) warn = L.T("Tip değişiyor; mevcut veri yeni tipe sığmazsa hata verir ya da hassasiyet kaybolabilir.");
+                if (!c.Nullable && old.Nullable) warn = (warn == null ? "" : warn + " ") + L.T("NOT NULL oluyor; hedefte NULL değer varsa hata verir.");
+                list.Add(new() { Type = ChangeType.AlterColumn, Description = L.F($"Kolonu değiştir — {text}"), SourceColumn = c, TargetColumn = old, Warning = warn });
             }
             foreach (var c in t.Columns.Where(c => tc.ContainsKey(c.Name)))
-                list.Add(new() { Type = ChangeType.DropColumn, Description = $"Kolonu sil: {c.Name} ({c.Type})", TargetColumn = c, Warning = "Kolondaki tüm veri silinir. Yeniden adlandırma da ekle + sil olarak görünür." });
+                list.Add(new() { Type = ChangeType.DropColumn, Description = L.F($"Kolonu sil: {c.Name} ({c.Type})"), TargetColumn = c, Warning = L.T("Kolondaki tüm veri silinir. Yeniden adlandırma da ekle + sil olarak görünür.") });
         }
 
         var tk = new Dictionary<string, ConstraintDef>();
@@ -194,27 +194,27 @@ public static partial class SchemaComparer
         foreach (var k in s.Constraints)
         {
             if (!tk.Remove(k.MatchKey, out var old))
-                list.Add(new() { Type = ChangeType.AddConstraint, Description = $"Kısıt ekle: {d.ConstraintSql(k)}", SourceConstraint = k,
-                    Warning = "Hedefteki veri kısıta uymuyorsa hata verir." });
+                list.Add(new() { Type = ChangeType.AddConstraint, Description = L.F($"Kısıt ekle: {d.ConstraintSql(k)}"), SourceConstraint = k,
+                    Warning = L.T("Hedefteki veri kısıta uymuyorsa hata verir.") });
             else if (k.Definition != old.Definition)
-                list.Add(new() { Type = ChangeType.ReplaceConstraint, Description = $"Kısıtı değiştir: {k.Name}", SourceConstraint = k, TargetConstraint = old,
-                    Warning = "Hedefteki veri yeni kısıta uymuyorsa hata verir." });
+                list.Add(new() { Type = ChangeType.ReplaceConstraint, Description = L.F($"Kısıtı değiştir: {k.Name}"), SourceConstraint = k, TargetConstraint = old,
+                    Warning = L.T("Hedefteki veri yeni kısıta uymuyorsa hata verir.") });
         }
         foreach (var k in tk.Values)
-            list.Add(new() { Type = ChangeType.DropConstraint, Description = $"Kısıtı sil: {k.Name} {k.Definition}", TargetConstraint = k });
+            list.Add(new() { Type = ChangeType.DropConstraint, Description = L.F($"Kısıtı sil: {k.Name} {k.Definition}"), TargetConstraint = k });
 
         var ti = t.Indexes.ToDictionary(i => i.Name);
         foreach (var i in s.Indexes)
         {
             if (!ti.Remove(i.Name, out var old))
-                list.Add(new() { Type = ChangeType.AddIndex, Description = $"Index ekle: {i.Name}", SourceIndex = i });
+                list.Add(new() { Type = ChangeType.AddIndex, Description = L.F($"Index ekle: {i.Name}"), SourceIndex = i });
             else if (i.Definition != old.Definition)
-                list.Add(new() { Type = ChangeType.ReplaceIndex, Description = $"Index'i değiştir: {i.Name}", SourceIndex = i, TargetIndex = old });
+                list.Add(new() { Type = ChangeType.ReplaceIndex, Description = L.F($"Index'i değiştir: {i.Name}"), SourceIndex = i, TargetIndex = old });
         }
         foreach (var i in ti.Values)
-            list.Add(new() { Type = ChangeType.DropIndex, Description = $"Index'i sil: {i.Name}", TargetIndex = i });
+            list.Add(new() { Type = ChangeType.DropIndex, Description = L.F($"Index'i sil: {i.Name}"), TargetIndex = i });
 
-        return why == null ? list : [.. list.Select(c => c.IsManual ? c : Manual($"{c.Description} ({why}: elle yapılmalı)"))];
+        return why == null ? list : [.. list.Select(c => c.IsManual ? c : Manual(L.F($"{c.Description} ({why}: elle yapılmalı)")))];
     }
 
     static List<(string text, bool manual)> ColumnDifferences(ColumnDef s, ColumnDef t, CompareOptions o)
@@ -223,20 +223,20 @@ public static partial class SchemaComparer
         if (s.Generated != t.Generated)
         {
             // Hesaplanan kolon veri taşımaz, silinip eklenebilir; normal kolona/kolondan geçiş veri kaybettirir.
-            r.Add(($"hesaplama {t.Generated ?? "yok"} → {s.Generated ?? "yok"}", s.Generated == null || t.Generated == null));
+            r.Add((L.F($"hesaplama {t.Generated ?? L.T("yok##none")} → {s.Generated ?? L.T("yok##none")}"), s.Generated == null || t.Generated == null));
             return r;
         }
         if (s.Generated != null) return r;
-        if (s.Type != t.Type) r.Add(($"tip {t.Type} → {s.Type}", false));
-        if (s.Nullable != t.Nullable) r.Add((s.Nullable ? "NULL olabilir" : "NOT NULL", false));
-        if (s.Default != t.Default) r.Add(($"varsayılan {t.Default ?? "yok"} → {s.Default ?? "yok"}", false));
+        if (s.Type != t.Type) r.Add((L.F($"tip {t.Type} → {s.Type}"), false));
+        if (s.Nullable != t.Nullable) r.Add((s.Nullable ? L.T("NULL olabilir") : "NOT NULL", false));
+        if (s.Default != t.Default) r.Add((L.F($"varsayılan {t.Default ?? L.T("yok##none")} → {s.Default ?? L.T("yok##none")}"), false));
         else if (s.Default != null && (s.DefaultNameIsSystem != t.DefaultNameIsSystem || !s.DefaultNameIsSystem && s.DefaultName != t.DefaultName))
-            r.Add(("varsayılan kısıtının adı", false));
-        if (!o.IgnoreCollation && s.Collation != t.Collation) r.Add(($"collation {t.Collation ?? "varsayılan"} → {s.Collation ?? "varsayılan"}", false));
+            r.Add((L.T("varsayılan kısıtının adı"), false));
+        if (!o.IgnoreCollation && s.Collation != t.Collation) r.Add((L.F($"collation {t.Collation ?? L.T("varsayılan")} → {s.Collation ?? L.T("varsayılan")}"), false));
         if (s.Identity != t.Identity)
         {
             var ms = (s.Identity ?? t.Identity)!.Contains(',');
-            r.Add(($"identity {t.Identity ?? "yok"} → {s.Identity ?? "yok"}" + (ms ? " (SQL Server tabloyu yeniden kurmadan değiştiremez)" : ""), ms));
+            r.Add((L.F($"identity {t.Identity ?? L.T("yok##none")} → {s.Identity ?? L.T("yok##none")}") + (ms ? L.T(" (SQL Server tabloyu yeniden kurmadan değiştiremez)") : ""), ms));
         }
         return r;
     }

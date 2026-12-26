@@ -12,7 +12,7 @@ public sealed class Workspace
 
     public int FormatVersion { get; set; } = 1;
     public Guid Id { get; set; } = Guid.NewGuid();
-    public string Name { get; set; } = "Yeni workspace";
+    public string Name { get; set; } = L.T("Yeni workspace");
     public DbEngine Engine { get; set; }
     public List<EnvironmentConfig> Environments { get; set; } = [];
     public Dictionary<string, DataTableSettings> DataTables { get; set; } = [];
@@ -38,9 +38,9 @@ public sealed class Workspace
     public static Workspace Load(string path)
     {
         var w = JsonSerializer.Deserialize<Workspace>(File.ReadAllText(path), Json)
-                ?? throw new InvalidDataException("Workspace dosyası boş.");
+                ?? throw new InvalidDataException(L.T("Workspace dosyası boş."));
         if (w.FormatVersion > 1)
-            throw new InvalidDataException("Bu workspace daha yeni bir DbComparer sürümüyle kaydedilmiş.");
+            throw new InvalidDataException(L.T("Bu workspace daha yeni bir DbComparer sürümüyle kaydedilmiş."));
         return w;
     }
 }

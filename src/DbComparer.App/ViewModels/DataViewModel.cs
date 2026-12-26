@@ -1,3 +1,4 @@
+using DbComparer.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbComparer.Core.Connections;
@@ -27,7 +28,7 @@ public sealed partial class DataTableVm : ObservableObject
     {
         (Source, Target, _owner) = (s, t, owner);
         var key = DataComparer.DefaultKey(t);
-        DefaultKey = key.Count > 0 ? string.Join(", ", key) : "anahtar yok, kolon yaz";
+        DefaultKey = key.Count > 0 ? string.Join(", ", key) : L.T("anahtar yok, kolon yaz");
         _selected = saved?.Selected ?? false;
         _keyText = string.Join(", ", saved?.KeyColumns ?? []);
         _ignoredText = string.Join(", ", saved?.IgnoredColumns ?? []);
@@ -59,7 +60,8 @@ public sealed record CellVm(string Text, string? Old, bool Changed);
 public sealed partial class RowVm(RowDiff row, DataViewModel owner) : ObservableObject
 {
     public RowDiff Row => row;
-    public string State => row.State switch { DiffState.OnlyInSource => "Ekle", DiffState.OnlyInTarget => "Sil", _ => "Güncelle" };
+    public string State => StateText(row.State);
+    public static string StateText(DiffState s) => s switch { DiffState.OnlyInSource => L.T("Ekle"), DiffState.OnlyInTarget => L.T("Sil"), _ => L.T("Güncelle") };
     public bool IsNew => row.State == DiffState.OnlyInSource;
     public bool IsExtra => row.State == DiffState.OnlyInTarget;
     public bool Selected
@@ -87,15 +89,15 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
     [ObservableProperty] DataTableVm? _current;
     [ObservableProperty] List<RowVm> _rows = [];
     [ObservableProperty] string _search = "";
-    [ObservableProperty] string _rowFilter = "Tümü";
-    [ObservableProperty] string _summary = "Tabloları yükle, karşılaştırılacakları seç.";
+    [ObservableProperty] string _rowFilter = L.T("Tümü");
+    [ObservableProperty] string _summary = L.T("Tabloları yükle, karşılaştırılacakları seç.");
     [ObservableProperty] string _rowNote = "";
     [ObservableProperty] int _selectedCount;
     [ObservableProperty] bool _deferForeignKeys = true;
     [ObservableProperty] bool _isLoaded;
 
     public MainViewModel Main => main;
-    public string[] RowFilters { get; } = ["Tümü", "Ekle", "Güncelle", "Sil"];
+    public string[] RowFilters { get; } = [L.T("Tümü"), L.T("Ekle"), L.T("Güncelle"), L.T("Sil")];
 
     partial void OnSearchChanged(string value) => FilterTables();
     partial void OnCurrentChanged(DataTableVm? value) => ShowRows();
@@ -105,17 +107,14 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
     public void TableChanged(DataTableVm t) { if (t == Current) ShowRows(); RefreshCount(); }
     public void RefreshCount() => SelectedCount = _all.Where(t => t.Selected).Sum(t => t.Diff?.Rows.Count(r => r.Selected) ?? 0);
 
-    IEnumerable<RowDiff> Visible() => (Current?.Diff?.Rows ?? []).Where(r => RowFilter switch
-    {
-        "Ekle" => r.State == DiffState.OnlyInSource, "Güncelle" => r.State == DiffState.Different, "Sil" => r.State == DiffState.OnlyInTarget, _ => true,
-    });
+    IEnumerable<RowDiff> Visible() => (Current?.Diff?.Rows ?? []).Where(r => RowFilter == null || RowFilter == RowFilters[0] || RowVm.StateText(r.State) == RowFilter);
 
     void ShowRows()
     {
         Rows = [.. Visible().Take(MaxVisibleRows).Select(r => new RowVm(r, this))];
         var total = Visible().Count();
         var notes = Current?.Diff?.Spec.Notes ?? [];
-        RowNote = string.Join(" · ", (total > MaxVisibleRows ? [$"İlk {MaxVisibleRows} satır gösteriliyor (toplam {total}); toplu seçim hepsine uygulanır"] : Array.Empty<string>()).Concat(notes));
+        RowNote = string.Join(" · ", (total > MaxVisibleRows ? [L.F($"İlk {MaxVisibleRows} satır gösteriliyor (toplam {total}); toplu seçim hepsine uygulanır")] : Array.Empty<string>()).Concat(notes));
     }
 
     public void Clear()
@@ -127,7 +126,7 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
         Rows = [];
         IsLoaded = false;
         SelectedCount = 0;
-        Summary = "Tabloları yükle, karşılaştırılacakları seç.";
+        Summary = L.T("Tabloları yükle, karşılaştırılacakları seç.");
     }
 
     void SaveSettings()
@@ -144,7 +143,7 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
     {
         if (await main.ConnectPair() is not { } pair) return;
         DbSchema[]? s = null;
-        if (!await main.Run("Tablolar okunuyor…", async ct => s = await Task.WhenAll(SchemaReader.ReadAsync(pair[0].k, ct), SchemaReader.ReadAsync(pair[1].k, ct)))) return;
+        if (!await main.Run(L.T("Tablolar okunuyor…"), async ct => s = await Task.WhenAll(SchemaReader.ReadAsync(pair[0].k, ct), SchemaReader.ReadAsync(pair[1].k, ct)))) return;
         Clear();
         (_pair, _targetSchema) = (pair, s![1]);
         // Migration geçmişi veri olarak taşınırsa EF şemayı güncel sanır; bilerek listelenmez.
@@ -154,8 +153,8 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
         FilterTables();
         IsLoaded = true;
         Current = _all.FirstOrDefault(t => t.Selected) ?? _all.FirstOrDefault();
-        Summary = $"İki ortamda da bulunan {_all.Count} tablo";
-        main.Status = "Tablolar yüklendi";
+        Summary = L.F($"İki ortamda da bulunan {_all.Count} tablo");
+        main.Status = L.T("Tablolar yüklendi");
     }
 
     [RelayCommand] void CheckVisible() { foreach (var t in Tables) t.Selected = true; }
@@ -166,12 +165,12 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
     {
         if (_pair is not { } p) return;
         var list = _all.Where(t => t.Selected).ToList();
-        if (list.Count == 0) { await main.Dialogs.Message("Tablo seç", "Karşılaştırılacak en az bir tablo işaretle."); return; }
+        if (list.Count == 0) { await main.Dialogs.Message(L.T("Tablo seç"), L.T("Karşılaştırılacak en az bir tablo işaretle.")); return; }
         SaveSettings();
         foreach (var t in list) (t.Diff, t.Result, t.HasError, t.HasDiff) = (null, "", false, false);
         var results = new Dictionary<DataTableVm, (TableDataDiff? diff, string? error)>();
         IProgress<string> status = new Progress<string>(x => { if (main.IsBusy) main.Status = x; });
-        var done = await main.Run("Veriler karşılaştırılıyor…", async ct =>
+        var done = await main.Run(L.T("Veriler karşılaştırılıyor…"), async ct =>
         {
             foreach (var (t, i) in list.Select((t, i) => (t, i)))
             {
@@ -179,7 +178,7 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
                 {
                     var s = t.ToSettings();
                     var spec = DataComparer.CreateSpec(t.Source, t.Target, s.KeyColumns, s.IgnoredColumns, s.Where, p[0].k.Engine);
-                    results[t] = (await DataComparer.CompareAsync(p[0].k, p[1].k, spec, new Inline(n => status.Report($"{i + 1}/{list.Count} {t.Name}: {n:N0} satır")), ct), null);
+                    results[t] = (await DataComparer.CompareAsync(p[0].k, p[1].k, spec, new Inline(n => status.Report(L.F($"{i + 1}/{list.Count} {t.Name}: {n:N0} satır"))), ct), null);
                 }
                 catch (Exception e) when (!ct.IsCancellationRequested) { results[t] = (null, e.Message); } // bir tablo diğerlerini durdurmasın
             }
@@ -189,15 +188,15 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
             t.Diff = diff;
             t.HasError = error != null;
             t.HasDiff = diff?.Rows.Count > 0;
-            t.Result = error ?? (diff!.Rows.Count == 0 ? $"Aynı ({diff.SameCount:N0} satır)"
+            t.Result = error ?? (diff!.Rows.Count == 0 ? L.F($"Aynı ({diff.SameCount:N0} satır)")
                 : $"+{diff.Count(DiffState.OnlyInSource):N0}  ~{diff.Count(DiffState.Different):N0}  −{diff.Count(DiffState.OnlyInTarget):N0}");
         }
         Current = list.FirstOrDefault(t => t.HasDiff) ?? Current;
         ShowRows();
         RefreshCount();
         if (!done) return;
-        Summary = $"{list.Count(t => t.HasDiff)} tabloda fark var" + (list.Any(t => t.HasError) ? $", {list.Count(t => t.HasError)} tablo karşılaştırılamadı" : "");
-        main.Status = "Veri karşılaştırması bitti";
+        Summary = L.F($"{list.Count(t => t.HasDiff)} tabloda fark var") + (list.Any(t => t.HasError) ? L.F($", {list.Count(t => t.HasError)} tablo karşılaştırılamadı") : "");
+        main.Status = L.T("Veri karşılaştırması bitti");
     }
 
     sealed class Inline(Action<long> f) : IProgress<long> { public void Report(long v) => f(v); }
@@ -218,10 +217,10 @@ public sealed partial class DataViewModel(MainViewModel main) : ObservableObject
         var diffs = _all.Where(t => t is { Selected: true, Diff: not null }).Select(t => t.Diff!).ToList();
         var defer = DeferForeignKeys;
         var script = DataScriptBuilder.Build(schema, diffs, defer);
-        var ok = await main.Deploy("Veri aktarımı", script, p[0].env.Name, p[1].env, p[1].k, _ =>
+        var ok = await main.Deploy(L.T("Veri aktarımı"), script, p[0].env.Name, p[1].env, p[1].k, _ =>
         {
             // Aktarımdan önce yazılır: uygulama yarıda kapansa bile geri alma dosyası hazır olsun.
-            DataScriptBuilder.Build(schema, diffs, defer, reverse: true).Save(MainViewModel.BackupPath(p[1].env, "veri-geri-al", ".sql"), "Veri geri alma");
+            DataScriptBuilder.Build(schema, diffs, defer, reverse: true).Save(MainViewModel.BackupPath(p[1].env, "veri-geri-al", ".sql"), L.T("Veri geri alma"));
             return Task.CompletedTask;
         });
         if (!ok) return;

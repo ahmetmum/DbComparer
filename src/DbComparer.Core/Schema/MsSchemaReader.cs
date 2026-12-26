@@ -70,10 +70,10 @@ public static class MsSchemaReader
             var (schema, name, type) = (r.Str(1), r.Str(2), r.Str(3));
             if (r.StrN(4) is not { } def)
             {
-                s.Warnings.Add($"Tanımı okunamadı (CLR, şifreli ya da VIEW DEFINITION yetkisi yok): {schema}.{name}");
+                s.Warnings.Add(L.F($"Tanımı okunamadı (CLR, şifreli ya da VIEW DEFINITION yetkisi yok): {schema}.{name}"));
                 return;
             }
-            if (r.Int(8) > 0) s.Warnings.Add($"Indexed view'ın index'leri karşılaştırılmadı: {schema}.{name}");
+            if (r.Int(8) > 0) s.Warnings.Add(L.F($"Indexed view'ın index'leri karşılaştırılmadı: {schema}.{name}"));
             var (kind, word) = type switch
             {
                 "V" => (ObjectKind.View, "VIEW"), "P" => (ObjectKind.Procedure, "PROCEDURE"),
@@ -181,8 +181,8 @@ public static class MsSchemaReader
             var t = new TableDef
             {
                 Schema = r.Str(1), Name = r.Str(2),
-                UnsupportedReason = r.Int(3) != 0 ? "Temporal tablo / geçmiş tablosu" : r.Bool(4) ? "Bellek içi (memory-optimized) tablo"
-                    : r.Bool(5) ? "External table" : r.Bool(6) ? "FileTable" : r.Int(7) > 0 ? "Bölümlenmiş (partitioned) tablo" : null,
+                UnsupportedReason = r.Int(3) != 0 ? L.T("Temporal tablo / geçmiş tablosu") : r.Bool(4) ? L.T("Bellek içi (memory-optimized) tablo")
+                    : r.Bool(5) ? "External table" : r.Bool(6) ? "FileTable" : r.Int(7) > 0 ? L.T("Bölümlenmiş (partitioned) tablo") : null,
             };
             tables[r.Long(0)] = t;
             s.Tables.Add(t);
@@ -209,7 +209,7 @@ public static class MsSchemaReader
             });
             if (types.TryGetValue(r.Long(10), out var dep) && !t.Dependencies.Contains(dep)) t.Dependencies.Add(dep);
             if (r.Bool(11) || r.Bool(12) || r.Bool(13))
-                s.Warnings.Add($"SPARSE/ROWGUIDCOL/maskeleme özelliği karşılaştırılmadı: {t.Schema}.{t.Name}.{r.Str(1)}");
+                s.Warnings.Add(L.F($"SPARSE/ROWGUIDCOL/maskeleme özelliği karşılaştırılmadı: {t.Schema}.{t.Name}.{r.Str(1)}"));
         }, ct);
 
         // Index ve PK/UNIQUE kısıtları
@@ -255,7 +255,7 @@ public static class MsSchemaReader
             };
             if (def == null)
             {
-                s.Warnings.Add($"XML/spatial/hash index karşılaştırılmadı: {t.Schema}.{t.Name}.{i.Name}");
+                s.Warnings.Add(L.F($"XML/spatial/hash index karşılaştırılmadı: {t.Schema}.{t.Name}.{i.Name}"));
                 continue;
             }
             t.Indexes.Add(new()

@@ -28,7 +28,7 @@ public static class DataScriptBuilder
         foreach (var (t, k) in fks)
             if (k.Cascades && byKey.TryGetValue(Ref(k), out var p) && p.Deletes.Any())
                 if (pg || !deferForeignKeys)
-                    warnings.Add($"{Ref(k)} satırlarını silmek, '{k.Name}' üzerinden {t.Key} tablosunda da silme/güncelleme yapar (CASCADE).");
+                    warnings.Add(L.F($"{Ref(k)} satırlarını silmek, '{k.Name}' üzerinden {t.Key} tablosunda da silme/güncelleme yapar (CASCADE)."));
 
         // Üst tablo önce
         var order = SchemaScriptBuilder.Topo(byKey.Keys, k => fks.Where(f => f.t.Key == k).Select(f => Ref(f.k))).Select(k => byKey[k]).ToList();
@@ -103,10 +103,10 @@ public static class DataScriptBuilder
             if (old.Count == 0 || !changed.Select(u => Tuple(u.to)).Concat(w.Inserts.Select(Tuple)).Any(old.Contains)) continue;
             if (target.Tables.Any(o => o.Constraints.Any(k => k.Kind == ConstraintKind.ForeignKey && k.RefSchema == t.Schema && k.RefTable == t.Name && k.RefColumns.ToHashSet().SetEquals(c.Columns))))
             {
-                warnings.Add($"{s.Key}: '{c.Name}' benzersiz değerleri satırlar arasında yer değiştiriyor ve bir FK buna dayanıyor; aktarım hata verebilir.");
+                warnings.Add(L.F($"{s.Key}: '{c.Name}' benzersiz değerleri satırlar arasında yer değiştiriyor ve bir FK buna dayanıyor; aktarım hata verebilir."));
                 continue;
             }
-            warnings.Add($"{s.Key}: '{c.Name}' benzersizliği, değerler yer değiştirdiği için işlem içinde geçici kaldırılıp geri konur.");
+            warnings.Add(L.F($"{s.Key}: '{c.Name}' benzersizliği, değerler yer değiştirdiği için işlem içinde geçici kaldırılıp geri konur."));
             yield return c.sql;
         }
     }
@@ -175,7 +175,7 @@ public static class DataScriptBuilder
             }
         }
         Batch(Build(), sql);
-        if (skippedIdentity) warnings.Add($"{s.Key}: identity kolonu güncellenemez, bu kolondaki farklar atlandı.");
+        if (skippedIdentity) warnings.Add(L.F($"{s.Key}: identity kolonu güncellenemez, bu kolondaki farklar atlandı."));
     }
 
     static void Inserts(Work w, SqlDialect d, bool pg, List<DeployStatement> sql)

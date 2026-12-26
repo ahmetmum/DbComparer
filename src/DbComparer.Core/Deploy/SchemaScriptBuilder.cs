@@ -246,7 +246,7 @@ public sealed class SchemaScriptBuilder
                         var cols = k.RefColumns.ToHashSet();
                         if (refBroken && !_addKeys.Any(a => a.table.Key == refKey && a.k.Kind is ConstraintKind.PrimaryKey or ConstraintKind.Unique && cols.SetEquals(a.k.Columns))
                                       && !_addIndexes.Any(i => i.IsUnique && cols.SetEquals(i.KeyColumns)))
-                            _b._warnings.Add($"{t.Key}: '{k.Name}' FK'sı {refKey} üzerinde değişen anahtara dayanıyor ve yeni anahtara uymuyor; bu FK'yı da silmek üzere seçmezsen aktarım hata verir.");
+                            _b._warnings.Add(L.F($"{t.Key}: '{k.Name}' FK'sı {refKey} üzerinde değişen anahtara dayanıyor ve yeni anahtara uymuyor; bu FK'yı da silmek üzere seçmezsen aktarım hata verir."));
                     }
                 }
             }

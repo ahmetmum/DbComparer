@@ -83,7 +83,7 @@ public static class PgSchemaReader
             var name = $"{r.Str(2)}({r.Str(3)})";
             if (r.Str(4) == "a")
             {
-                s.Warnings.Add($"Aggregate karşılaştırılmadı: {r.Str(1)}.{name}");
+                s.Warnings.Add(L.F($"Aggregate karşılaştırılmadı: {r.Str(1)}.{name}"));
                 return;
             }
             var proc = r.Str(4) == "p";
@@ -111,7 +111,7 @@ public static class PgSchemaReader
         await ReadPermissions(c, s, keys, Add, ct);
 
         await QueryAsync(c, $"SELECT n.nspname||'.'||c.relname||'.'||p.polname FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE {UserNs}",
-            r => s.Warnings.Add($"Satır güvenlik politikası (RLS) karşılaştırılmadı: {r.Str(0)}"), ct);
+            r => s.Warnings.Add(L.F($"Satır güvenlik politikası (RLS) karşılaştırılmadı: {r.Str(0)}")), ct);
         return s;
     }
 
@@ -194,7 +194,7 @@ public static class PgSchemaReader
             {
                 Schema = r.Str(1), Name = r.Str(2), PartitionBy = r.StrN(4),
                 PartitionOf = r.StrN(5) is { } p ? $"PARTITION OF {p} {r.Str(6)}" : null,
-                UnsupportedReason = r.Str(3) == "f" ? "Foreign table" : r.Bool(7) ? "Tablo kalıtımı (INHERITS)"
+                UnsupportedReason = r.Str(3) == "f" ? "Foreign table" : r.Bool(7) ? L.T("Tablo kalıtımı (INHERITS)")
                     : r.Str(8) == "u" ? "UNLOGGED tablo" : null,
             };
             tables[r.Long(0)] = t;

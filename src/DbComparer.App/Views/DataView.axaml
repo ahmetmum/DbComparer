@@ -1,31 +1,28 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DbComparer.App.ViewModels"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:DbComparer.App.Views" xmlns:vm="using:DbComparer.App.ViewModels"
              x:Class="DbComparer.App.Views.DataView" x:DataType="vm:DataViewModel" FontSize="13">
   <Panel>
     <StackPanel IsVisible="{Binding !IsLoaded}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
       <Path Classes="icon" Width="36" Height="36" Data="{StaticResource IconData}"/>
       <TextBlock Classes="h" Text="{Binding Summary}" TextAlignment="Center" TextWrapping="Wrap"/>
-      <TextBlock Classes="muted" FontSize="13" Text="İki ortamda da bulunan tablolar listelenir. Lookup, parametre ve ayar tabloları için uygundur." TextAlignment="Center" TextWrapping="Wrap"/>
-      <Button Classes="accent" Content="Tabloları yükle" Command="{Binding LoadTablesCommand}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+      <TextBlock Classes="muted" FontSize="13" Text="{v:T 'İki ortamda da bulunan tablolar listelenir. Lookup, parametre ve ayar tabloları için uygundur.'}" TextAlignment="Center" TextWrapping="Wrap"/>
+      <Button Classes="accent" Content="{v:T 'Tabloları yükle'}" Command="{Binding LoadTablesCommand}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
     </StackPanel>
   <DockPanel IsVisible="{Binding IsLoaded}">
-    <TextBlock DockPanel.Dock="Top" Classes="page" Text="Veri farkları" Margin="0,0,0,10"/>
-    <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="6">
-      <Button Content="Tabloları yenile" Command="{Binding LoadTablesCommand}"/>
-      <Button Classes="accent" Content="Seçili tabloları karşılaştır" Command="{Binding CompareCommand}" IsEnabled="{Binding IsLoaded}"/>
-      <CheckBox Content="FK denetimini işlem sonuna bırak" IsChecked="{Binding DeferForeignKeys}" ToolTip.Tip="Satır sırası yüzünden FK hatası çıkmaz; işlem sonunda tüm FK'lar doğrulanır. Hedefte ALTER yetkisi gerekir."/>
-      <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-    </WrapPanel>
-    <Grid ColumnDefinitions="360,14,*" Margin="0,10,0,0" IsVisible="{Binding IsLoaded}">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,16">
+      <StackPanel Spacing="3"><TextBlock Classes="page" Text="{v:T 'Veri farkları'}"/><TextBlock Classes="sub" Text="{Binding Summary}"/></StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><CheckBox Content="{v:T 'FK denetimini sona bırak'}" IsChecked="{Binding DeferForeignKeys}" Margin="0,0,8,0" ToolTip.Tip="{v:T 'Satır sırası yüzünden FK hatası çıkmaz; işlem sonunda tüm FK\'lar doğrulanır. Hedefte ALTER yetkisi gerekir.'}"/><Button Content="{v:T 'Tabloları yenile'}" Command="{Binding LoadTablesCommand}"/><Button Classes="accent" Content="{v:T 'Seçilileri karşılaştır'}" Command="{Binding CompareCommand}" IsEnabled="{Binding IsLoaded}"/></StackPanel>
+    </Grid>
+    <Grid ColumnDefinitions="340,33,*" IsVisible="{Binding IsLoaded}">
       <DockPanel>
-        <TextBox DockPanel.Dock="Top" PlaceholderText="Tablo ara" Text="{Binding Search}"/>
+        <TextBox DockPanel.Dock="Top" PlaceholderText="{v:T 'Tablo ara'}" Text="{Binding Search}"><TextBox.InnerLeftContent><Path Classes="icon" Width="13" Height="13" Margin="10,0,0,0" Data="{StaticResource IconSearch}"/></TextBox.InnerLeftContent></TextBox>
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,6">
-          <Button Content="Listelenenleri işaretle" Command="{Binding CheckVisibleCommand}"/><Button Content="İşaretleri kaldır" Command="{Binding UncheckVisibleCommand}"/>
+          <Button Classes="quiet" Padding="8,6" Content="{v:T 'Listelenenleri işaretle'}" Command="{Binding CheckVisibleCommand}"/><Button Classes="quiet" Padding="8,6" Content="{v:T 'İşaretleri kaldır'}" Command="{Binding UncheckVisibleCommand}"/>
         </StackPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-          <Button DockPanel.Dock="Right" Classes="accent" Content="SQL'i önizle…" Command="{Binding PreviewCommand}"/>
-          <TextBlock VerticalAlignment="Center" Text="{Binding SelectedCount, StringFormat='{}{0} satır seçili'}"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+          <Button DockPanel.Dock="Right" Classes="accent" Content="{v:T 'SQL\'i önizle…'}" Command="{Binding PreviewCommand}"/>
+          <TextBlock VerticalAlignment="Center" Text="{Binding SelectedCount, StringFormat={v:T '{}{0} satır seçili'}}"/>
         </DockPanel>
-        <ListBox ItemsSource="{Binding Tables}" SelectedItem="{Binding Current}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+        <ListBox ItemsSource="{Binding Tables}" SelectedItem="{Binding Current}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:DataTableVm">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
@@ -36,19 +33,19 @@
           </ListBox.ItemTemplate>
         </ListBox>
       </DockPanel>
-      <GridSplitter Grid.Column="1" Background="Transparent"/>
+      <Border Grid.Column="1" Classes="rule"/><GridSplitter Grid.Column="1" Background="Transparent"/>
       <DockPanel Grid.Column="2">
         <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*,*" ColumnSpacing="8" DataContext="{Binding Current}" x:DataType="vm:DataTableVm" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
-          <StackPanel><TextBlock Classes="muted" Text="Eşleştirme anahtarı"/><TextBox Text="{Binding KeyText}" PlaceholderText="{Binding DefaultKey}"/></StackPanel>
-          <StackPanel Grid.Column="1"><TextBlock Classes="muted" Text="Yok sayılan kolonlar"/><TextBox Text="{Binding IgnoredText}" PlaceholderText="ör. updated_at, updated_by"/></StackPanel>
-          <StackPanel Grid.Column="2"><TextBlock Classes="muted" Text="WHERE filtresi (iki tarafta da)"/><TextBox Text="{Binding Where}" PlaceholderText="ör. is_active = 1"/></StackPanel>
+          <StackPanel Spacing="4"><TextBlock Classes="muted" Text="{v:T 'Eşleştirme anahtarı'}"/><TextBox Text="{Binding KeyText}" PlaceholderText="{Binding DefaultKey}"/></StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4"><TextBlock Classes="muted" Text="{v:T 'Yok sayılan kolonlar'}"/><TextBox Text="{Binding IgnoredText}" PlaceholderText="{v:T 'ör. updated_at, updated_by'}"/></StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4"><TextBlock Classes="muted" Text="{v:T 'WHERE filtresi (iki tarafta da)'}"/><TextBox Text="{Binding Where}" PlaceholderText="{v:T 'ör. is_active = 1'}"/></StackPanel>
         </Grid>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,8">
-          <ComboBox ItemsSource="{Binding RowFilters}" SelectedItem="{Binding RowFilter}" MinWidth="110"/>
-          <Button Content="Listelenen satırları seç" Command="{Binding SelectRowsCommand}"/><Button Content="Seçimi kaldır" Command="{Binding ClearRowsCommand}"/>
+        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,14,0,8">
+          <ListBox Classes="seg" ItemsSource="{Binding RowFilters}" SelectedItem="{Binding RowFilter}"/>
+          <Button Classes="quiet" Padding="8,6" Content="{v:T 'Listelenen satırları seç'}" Command="{Binding SelectRowsCommand}"/><Button Classes="quiet" Padding="8,6" Content="{v:T 'Seçimi kaldır'}" Command="{Binding ClearRowsCommand}"/>
         </StackPanel>
         <TextBlock DockPanel.Dock="Bottom" Classes="warn" Text="{Binding RowNote}" Margin="0,4,0,0"/>
-        <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" CanUserResizeColumns="True" CanUserSortColumns="False" GridLinesVisibility="All" BorderBrush="{DynamicResource Line}" BorderThickness="1"/>
+        <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" CanUserResizeColumns="True" CanUserSortColumns="False" GridLinesVisibility="Horizontal"/>
       </DockPanel>
     </Grid>
   </DockPanel>

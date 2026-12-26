@@ -50,4 +50,24 @@ public class UnitTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void Tum_metinlerin_ingilizcesi_var()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(d!.FullName, "DbComparer.slnx"))) d = d.Parent;
+        var en = Core.L.English();
+        var used = new HashSet<string>();
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(d.FullName, "src"), "*.*", SearchOption.AllDirectories).Where(f => !f.Contains("\\obj\\") && !f.Contains("\\bin\\") && Path.GetExtension(f) is ".cs" or ".axaml"))
+        {
+            var text = File.ReadAllText(f);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, """\bL\.T\("((?:[^"\\]|\\.)*)"\)"""))
+                used.Add(System.Text.RegularExpressions.Regex.Unescape(m.Groups[1].Value));
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, """\{v:T '((?:[^'\\]|\\.)*)'\}"""))
+                used.Add(m.Groups[1].Value.Replace("\\'", "'").Replace("{}", ""));
+        }
+        Assert.True(used.Count > 200);
+        Assert.DoesNotContain(used, k => !en.ContainsKey(k));
+        Assert.All(en, x => Assert.False(string.IsNullOrWhiteSpace(x.Value)));
+    }
 }

@@ -20,9 +20,9 @@ public static partial class EfDeploy
 {
     public static async Task<EfPlan> PrepareAsync(EfProject project, DbConnector target, IProgress<string>? progress = null, CancellationToken ct = default)
     {
-        progress?.Report("EF projesi derleniyor…");
+        progress?.Report(L.T("EF projesi derleniyor…"));
         var code = await EfTool.ListMigrationsAsync(project, ct);
-        if (code.Count == 0) throw new EfToolException("Projede hiç migration bulunamadı.");
+        if (code.Count == 0) throw new EfToolException(L.T("Projede hiç migration bulunamadı."));
         var history = await EfMigrations.ReadHistoryAsync(target, ct);
         var applied = history?.Applied.Keys.ToHashSet() ?? [];
         var pending = code.Where(m => !applied.Contains(m)).ToList();
@@ -30,17 +30,17 @@ public static partial class EfDeploy
         if (pending.Count > 0)
         {
             var unknown = applied.Except(code).Order(StringComparer.Ordinal).ToList();
-            if (unknown.Count > 0) warnings.Add($"Hedefte, kodda olmayan migration'lar uygulanmış; yanlış branch'te olabilirsin: {string.Join(", ", unknown)}");
+            if (unknown.Count > 0) warnings.Add(L.F($"Hedefte, kodda olmayan migration'lar uygulanmış; yanlış branch'te olabilirsin: {string.Join(", ", unknown)}"));
             var last = code.FindLastIndex(applied.Contains);
             var skipped = pending.Where(m => code.IndexOf(m) < last).ToList();
-            if (skipped.Count > 0) warnings.Add($"Bu migration'lar atlanmış; kendilerinden yenileri uygulandıktan sonra çalışacaklar: {string.Join(", ", skipped)}");
-            if (applied.Count == 0) warnings.Add("Hedefte uygulanmış migration kaydı yok; baştan tümü çalışacak. Tablolar başka yolla oluşturulduysa hata verip geri alınır.");
+            if (skipped.Count > 0) warnings.Add(L.F($"Bu migration'lar atlanmış; kendilerinden yenileri uygulandıktan sonra çalışacaklar: {string.Join(", ", skipped)}"));
+            if (applied.Count == 0) warnings.Add(L.T("Hedefte uygulanmış migration kaydı yok; baştan tümü çalışacak. Tablolar başka yolla oluşturulduysa hata verip geri alınır."));
         }
 
         // `dotnet ef` her çağrıda saniyeler sürer: aralık başına tek script üretip migration'lara burada böleriz.
         var ranges = EfDrift.Ranges(code, pending).ToList();
         var up = new List<DeployStatement>();
-        if (pending.Count > 0) progress?.Report($"{pending.Count} migration için ileri ve geri alma SQL'i üretiliyor…");
+        if (pending.Count > 0) progress?.Report(L.F($"{pending.Count} migration için ileri ve geri alma SQL'i üretiliyor…"));
         // Sırayla: `dotnet ef`, --no-build ile bile projenin obj klasörüne yazar; aynı anda iki çağrı çakışır.
         var scripts = new List<(string from, string to, string up, string? down)>();
         string? downError = null;
@@ -56,16 +56,16 @@ public static partial class EfDeploy
         foreach (var (from, to, text, _) in scripts)
             foreach (var (m, sql) in Split(text, Between(code, from, to)))
             {
-                if (Destructive().IsMatch(sql)) warnings.Add($"{m}: veri silebilecek ifade içeriyor (DROP / DELETE / TRUNCATE). SQL'i kontrol et.");
+                if (Destructive().IsMatch(sql)) warnings.Add(L.F($"{m}: veri silebilecek ifade içeriyor (DROP / DELETE / TRUNCATE). SQL'i kontrol et."));
                 up.AddRange(Statements(target.Engine, m, sql));
             }
 
         DeployScript? undo = null;
-        if (downError != null) warnings.Add($"Geri alma dosyası üretilemedi, uygulanırsa Down ile geri dönüş hazır olmayacak. {downError}");
+        if (downError != null) warnings.Add(L.F($"Geri alma dosyası üretilemedi, uygulanırsa Down ile geri dönüş hazır olmayacak. {downError}"));
         else if (pending.Count > 0)
             undo = new(target.Engine, [.. Enumerable.Reverse(scripts).SelectMany(x => Split(x.down!, [.. Enumerable.Reverse(Between(code, x.from, x.to))]))
-                .SelectMany(x => Statements(target.Engine, x.migration + " (geri al)", x.sql))],
-                ["Down adımlarını çalıştırır; eklenen tablo ve kolonlardaki veri silinir, silinmiş veri geri gelmez."]);
+                .SelectMany(x => Statements(target.Engine, x.migration + L.T(" (geri al)"), x.sql))],
+                [L.T("Down adımlarını çalıştırır; eklenen tablo ve kolonlardaki veri silinir, silinmiş veri geri gelmez.")]);
         return new() { Pending = pending, Applied = applied, Script = new(target.Engine, up, warnings), Undo = undo };
     }
 
@@ -73,7 +73,7 @@ public static partial class EfDeploy
     public static async Task EnsureUnchangedAsync(EfPlan plan, DbConnector target, CancellationToken ct)
     {
         var now = (await EfMigrations.ReadHistoryAsync(target, ct))?.Applied.Keys.ToHashSet() ?? [];
-        if (!now.SetEquals(plan.Applied)) throw new DeployException("Hedefin migration geçmişi önizlemeden sonra değişmiş. Yeniden dene.");
+        if (!now.SetEquals(plan.Applied)) throw new DeployException(L.T("Hedefin migration geçmişi önizlemeden sonra değişmiş. Yeniden dene."));
     }
 
     /// <summary>from hariç, to dahil.</summary>

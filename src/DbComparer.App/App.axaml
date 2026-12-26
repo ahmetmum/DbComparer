@@ -4,112 +4,205 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="Canvas" Color="#F5F6F8"/>
+          <SolidColorBrush x:Key="DevBg" Color="#E3ECFF"/>
+          <SolidColorBrush x:Key="DevFg" Color="#1B4FD0"/>
+          <SolidColorBrush x:Key="TestBg" Color="#EFE7FF"/>
+          <SolidColorBrush x:Key="TestFg" Color="#6B34C9"/>
+          <SolidColorBrush x:Key="QaBg" Color="#D9F3F0"/>
+          <SolidColorBrush x:Key="QaFg" Color="#0B6562"/>
+          <SolidColorBrush x:Key="ProdBg" Color="#FDE5E7"/>
+          <SolidColorBrush x:Key="ProdFg" Color="#B3202F"/>
+          <SolidColorBrush x:Key="Canvas" Color="#EBEDF0"/>
           <SolidColorBrush x:Key="Panel" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="Line" Color="#E3E6EB"/>
-          <SolidColorBrush x:Key="Muted" Color="#5B6472"/>
-          <SolidColorBrush x:Key="Tint" Color="#E8EFFF"/>
-          <SolidColorBrush x:Key="TintFg" Color="#1D4FD7"/>
-          <SolidColorBrush x:Key="Hover" Color="#EFF1F5"/>
-          <SolidColorBrush x:Key="AddBg" Color="#DDF5E6"/>
-          <SolidColorBrush x:Key="DelBg" Color="#FCE4E3"/>
-          <SolidColorBrush x:Key="ModBg" Color="#FFF0CC"/>
-          <SolidColorBrush x:Key="NoneBg" Color="#F1F3F6"/>
+          <SolidColorBrush x:Key="Line" Color="#E4E7EB"/>
+          <SolidColorBrush x:Key="Fill" Color="#F1F3F5"/>
+          <SolidColorBrush x:Key="Muted" Color="#59626F"/>
+          <SolidColorBrush x:Key="Tint" Color="#E6EEFF"/>
+          <SolidColorBrush x:Key="TintFg" Color="#1B4FD0"/>
+          <SolidColorBrush x:Key="Hover" Color="#F3F5F7"/>
+          <SolidColorBrush x:Key="NavHover" Color="#E0E3E8"/>
+          <SolidColorBrush x:Key="Raised" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="AddBg" Color="#DFF5E7"/>
+          <SolidColorBrush x:Key="DelBg" Color="#FCE6E4"/>
+          <SolidColorBrush x:Key="ModBg" Color="#FFF1CF"/>
+          <SolidColorBrush x:Key="NoneBg" Color="#E9ECEF"/>
           <SolidColorBrush x:Key="AddFg" Color="#146C38"/>
           <SolidColorBrush x:Key="DelFg" Color="#B42318"/>
-          <SolidColorBrush x:Key="ModFg" Color="#7F5600"/>
-          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#5B6472"/>
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#5B6472"/>
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#5B6472"/>
-          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#E3E6EB"/>
-          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#E3E6EB"/>
-          <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="ComboBoxBackground" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="ButtonBackground" Color="#FFFFFF"/>
-          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#EFF1F5"/>
-          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E3E6EB"/>
-          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#E3E6EB"/>
-          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#E3E6EB"/>
+          <SolidColorBrush x:Key="ModFg" Color="#7A5200"/>
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#59626F"/>
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#59626F"/>
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#59626F"/>
+          <SolidColorBrush x:Key="ComboBoxPlaceHolderForeground" Color="#59626F"/>
+          <SolidColorBrush x:Key="TextControlBackground" Color="#F1F3F5"/>
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#F1F3F5"/>
+          <SolidColorBrush x:Key="ButtonBackground" Color="#F1F3F5"/>
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#F1F3F5"/>
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#E7EAEE"/>
+          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#E7EAEE"/>
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#E7EAEE"/>
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#DCE0E5"/>
+          <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#DCE0E5"/>
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#00000000"/>
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#00000000"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#00000000"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#00000000"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#00000000"/>
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#00000000"/>
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#00000000"/>
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#00000000"/>
+          <SolidColorBrush x:Key="AccentButtonBackground" Color="#161B22"/>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#333B46"/>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#333B46"/>
+          <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFF"/>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="Canvas" Color="#101216"/>
-          <SolidColorBrush x:Key="Panel" Color="#181B21"/>
-          <SolidColorBrush x:Key="Line" Color="#2B3039"/>
-          <SolidColorBrush x:Key="Muted" Color="#9BA4B2"/>
-          <SolidColorBrush x:Key="Tint" Color="#1E2C4D"/>
+          <SolidColorBrush x:Key="DevBg" Color="#182747"/>
+          <SolidColorBrush x:Key="DevFg" Color="#A9C3FF"/>
+          <SolidColorBrush x:Key="TestBg" Color="#2A1F45"/>
+          <SolidColorBrush x:Key="TestFg" Color="#C9B0FF"/>
+          <SolidColorBrush x:Key="QaBg" Color="#10312F"/>
+          <SolidColorBrush x:Key="QaFg" Color="#7FDAD3"/>
+          <SolidColorBrush x:Key="ProdBg" Color="#401D22"/>
+          <SolidColorBrush x:Key="ProdFg" Color="#FFA3A8"/>
+          <SolidColorBrush x:Key="Canvas" Color="#0B0D10"/>
+          <SolidColorBrush x:Key="Panel" Color="#15181C"/>
+          <SolidColorBrush x:Key="Line" Color="#262B32"/>
+          <SolidColorBrush x:Key="Fill" Color="#1F242A"/>
+          <SolidColorBrush x:Key="Muted" Color="#98A2B0"/>
+          <SolidColorBrush x:Key="Tint" Color="#1B2A4A"/>
           <SolidColorBrush x:Key="TintFg" Color="#A9C3FF"/>
-          <SolidColorBrush x:Key="Hover" Color="#22262E"/>
-          <SolidColorBrush x:Key="AddBg" Color="#15372A"/>
-          <SolidColorBrush x:Key="DelBg" Color="#452023"/>
-          <SolidColorBrush x:Key="ModBg" Color="#40330F"/>
-          <SolidColorBrush x:Key="NoneBg" Color="#1E2228"/>
+          <SolidColorBrush x:Key="Hover" Color="#1C2025"/>
+          <SolidColorBrush x:Key="NavHover" Color="#1A1E23"/>
+          <SolidColorBrush x:Key="Raised" Color="#343B45"/>
+          <SolidColorBrush x:Key="AddBg" Color="#14352A"/>
+          <SolidColorBrush x:Key="DelBg" Color="#421F22"/>
+          <SolidColorBrush x:Key="ModBg" Color="#3D310F"/>
+          <SolidColorBrush x:Key="NoneBg" Color="#1B1F24"/>
           <SolidColorBrush x:Key="AddFg" Color="#7EDCA6"/>
           <SolidColorBrush x:Key="DelFg" Color="#FFA198"/>
           <SolidColorBrush x:Key="ModFg" Color="#F2CC72"/>
-          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#9BA4B2"/>
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#9BA4B2"/>
-          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#9BA4B2"/>
-          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#2B3039"/>
-          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#2B3039"/>
-          <SolidColorBrush x:Key="TextControlBackground" Color="#181B21"/>
-          <SolidColorBrush x:Key="ComboBoxBackground" Color="#181B21"/>
-          <SolidColorBrush x:Key="ButtonBackground" Color="#181B21"/>
-          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#22262E"/>
-          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#2B3039"/>
-          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#2B3039"/>
-          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#2B3039"/>
+          <SolidColorBrush x:Key="TextControlPlaceholderForeground" Color="#98A2B0"/>
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundPointerOver" Color="#98A2B0"/>
+          <SolidColorBrush x:Key="TextControlPlaceholderForegroundFocused" Color="#98A2B0"/>
+          <SolidColorBrush x:Key="ComboBoxPlaceHolderForeground" Color="#98A2B0"/>
+          <SolidColorBrush x:Key="TextControlBackground" Color="#1F242A"/>
+          <SolidColorBrush x:Key="ComboBoxBackground" Color="#1F242A"/>
+          <SolidColorBrush x:Key="ButtonBackground" Color="#1F242A"/>
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1F242A"/>
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#282E36"/>
+          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#282E36"/>
+          <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#282E36"/>
+          <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#313842"/>
+          <SolidColorBrush x:Key="ComboBoxBackgroundPressed" Color="#313842"/>
+          <SolidColorBrush x:Key="TextControlBorderBrush" Color="#00000000"/>
+          <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#00000000"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#00000000"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#00000000"/>
+          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="#00000000"/>
+          <SolidColorBrush x:Key="ButtonBorderBrush" Color="#00000000"/>
+          <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#00000000"/>
+          <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#00000000"/>
+          <SolidColorBrush x:Key="AccentButtonBackground" Color="#EDF0F4"/>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#CDD3DB"/>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#CDD3DB"/>
+          <SolidColorBrush x:Key="AccentButtonForeground" Color="#13161B"/>
+          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#13161B"/>
+          <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#13161B"/>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <FontFamily x:Key="Mono">Cascadia Mono,Consolas,Menlo,monospace</FontFamily>
-      <CornerRadius x:Key="ControlCornerRadius">7</CornerRadius>
+      <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
       <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
       <StreamGeometry x:Key="IconOverview">M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z</StreamGeometry>
       <StreamGeometry x:Key="IconSchema">M8,3 H16 V8 H8 Z M2,16 H9 V21 H2 Z M15,16 H22 V21 H15 Z M12,8 V12 M5.5,16 V12 H18.5 V16</StreamGeometry>
       <StreamGeometry x:Key="IconData">M3,4 H21 V20 H3 Z M3,9.5 H21 M3,14.7 H21 M9,9.5 V20</StreamGeometry>
       <StreamGeometry x:Key="IconEf">M6,3 V21 M6,8 H14 A4,4 0 0 1 18,12 V21 M3,18 L6,21 L9,18 M15,18 L18,21 L21,18</StreamGeometry>
+      <StreamGeometry x:Key="IconSearch">M10.5,4 A6.5,6.5 0 1 1 10.49,4 M15.3,15.3 L20,20</StreamGeometry>
+      <StreamGeometry x:Key="IconChevron">M9,5 L16,12 L9,19</StreamGeometry>
+      <StreamGeometry x:Key="IconDown">M5,9 L12,16 L19,9</StreamGeometry>
+      <StreamGeometry x:Key="IconArrow">M2,6 H28 M22,0 L28,6 L22,12</StreamGeometry>
       <StreamGeometry x:Key="IconSwap">M4,8 H20 M16,4 L20,8 L16,12 M20,16 H4 M8,12 L4,16 L8,20</StreamGeometry>
     </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme DensityStyle="Compact">
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#2459E6" RegionColor="#F5F6F8"/>
-        <ColorPaletteResources x:Key="Dark" Accent="#4C7DF7" RegionColor="#101216"/>
+        <ColorPaletteResources x:Key="Light" Accent="#2459E6" RegionColor="#FFFFFF"/>
+        <ColorPaletteResources x:Key="Dark" Accent="#4C7DF7" RegionColor="#15181C"/>
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
 
-    <Style Selector="Button"><Setter Property="Padding" Value="12,7"/><Setter Property="BorderThickness" Value="1"/><Setter Property="FontSize" Value="13"/></Style>
-    <Style Selector="Button.accent"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="14,7"/></Style>
-    <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="Button"><Setter Property="Padding" Value="13,7"/><Setter Property="FontSize" Value="13"/><Setter Property="MinHeight" Value="32"/></Style>
+    <Style Selector="Button.accent"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="16,7"/></Style>
+    <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="Button.chrome"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="10,5"/></Style>
+    <Style Selector="Button.chrome:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource NavHover}"/></Style>
     <Style Selector="TextBox"><Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="13"/></Style>
-    <Style Selector="ComboBox"><Setter Property="Padding" Value="10,6"/><Setter Property="FontSize" Value="13"/><Setter Property="MinHeight" Value="33"/></Style>
-    <Style Selector="CheckBox"><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="ComboBox"><Setter Property="Padding" Value="11,6"/><Setter Property="FontSize" Value="13"/><Setter Property="MinHeight" Value="32"/></Style>
+    <Style Selector="ComboBox.route"><Setter Property="Background" Value="Transparent"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="MinWidth" Value="130"/><Setter Property="MaxWidth" Value="230"/></Style>
+    <Style Selector="CheckBox"><Setter Property="FontSize" Value="13"/><Setter Property="CornerRadius" Value="5"/></Style>
 
-    <Style Selector="ListBox"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="4"/></Style>
-    <Style Selector="ListBoxItem"><Setter Property="CornerRadius" Value="7"/><Setter Property="Padding" Value="8,6"/></Style>
+    <Style Selector="ListBox"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
+    <Style Selector="ListBoxItem"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="8,6"/></Style>
     <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Hover}"/></Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Tint}"/></Style>
-    <Style Selector="ListBox.nav"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="0"/></Style>
-    <Style Selector="ListBox.nav ListBoxItem"><Setter Property="Padding" Value="10,9"/><Setter Property="Margin" Value="0,1"/></Style>
-    <Style Selector="ListBox.nav Path"><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
-    <Style Selector="ListBox.nav ListBoxItem:selected Path"><Setter Property="Stroke" Value="{DynamicResource TintFg}"/></Style>
-    <Style Selector="ListBox.nav ListBoxItem:selected TextBlock"><Setter Property="Foreground" Value="{DynamicResource TintFg}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
-    <Style Selector="ListBox.code"><Setter Property="Padding" Value="0,6"/></Style>
-    <Style Selector="ListBox.code ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="CornerRadius" Value="0"/></Style>
-    <Style Selector="Path.icon"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Stretch" Value="Uniform"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
 
-    <Style Selector="DataGrid"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="FontSize" Value="13"/><Setter Property="RowHeight" Value="34"/>
+    <Style Selector="ListBox.nav ListBoxItem"><Setter Property="Padding" Value="10,8"/><Setter Property="Margin" Value="0,1"/></Style>
+    <Style Selector="ListBox.nav TextBlock"><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="ListBox.nav ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource NavHover}"/></Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected TextBlock"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected Path"><Setter Property="Stroke" Value="{DynamicResource TintFg}"/></Style>
+
+    <Style Selector="ListBox.seg"><Setter Property="Background" Value="{DynamicResource Fill}"/><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="3"/><Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></Setter></Style>
+    <Style Selector="ListBox.seg ListBoxItem"><Setter Property="Padding" Value="11,4"/><Setter Property="MinHeight" Value="26"/><Setter Property="CornerRadius" Value="6"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="ListBox.seg ListBoxItem:selected"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="ListBox.seg ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Raised}"/><Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}"/></Style>
+
+    <Style Selector="ListBox.code"><Setter Property="Background" Value="{DynamicResource Fill}"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="0,8"/></Style>
+    <Style Selector="ListBox.code ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="MinHeight" Value="0"/><Setter Property="CornerRadius" Value="0"/></Style>
+
+    <Style Selector="Path.icon"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Stretch" Value="Uniform"/><Setter Property="StrokeThickness" Value="1.5"/><Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/><Setter Property="Stroke" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="Path.small"><Setter Property="Width" Value="10"/><Setter Property="Height" Value="10"/></Style>
+    <!-- Ortam renkleri: her aşama menüde, rotada ve akışta aynı renkte görünür -->
+    <Style Selector="Ellipse.env"><Setter Property="Width" Value="9"/><Setter Property="Height" Value="9"/><Setter Property="Fill" Value="{DynamicResource Muted}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="Button.tile"><Setter Property="Padding" Value="16,14"/><Setter Property="CornerRadius" Value="12"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+    <Style Selector="Ellipse.env.dev"><Setter Property="Fill" Value="{DynamicResource DevFg}"/></Style>
+    <Style Selector="Button.tile.dev /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource DevBg}"/></Style>
+    <Style Selector="Button.tile.dev:pointerover /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource DevFg}"/></Style>
+    <Style Selector="Button.tile.dev TextBlock.stage"><Setter Property="Foreground" Value="{DynamicResource DevFg}"/></Style>
+    <Style Selector="Ellipse.env.test"><Setter Property="Fill" Value="{DynamicResource TestFg}"/></Style>
+    <Style Selector="Button.tile.test /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource TestBg}"/></Style>
+    <Style Selector="Button.tile.test:pointerover /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource TestFg}"/></Style>
+    <Style Selector="Button.tile.test TextBlock.stage"><Setter Property="Foreground" Value="{DynamicResource TestFg}"/></Style>
+    <Style Selector="Ellipse.env.qa"><Setter Property="Fill" Value="{DynamicResource QaFg}"/></Style>
+    <Style Selector="Button.tile.qa /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource QaBg}"/></Style>
+    <Style Selector="Button.tile.qa:pointerover /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource QaFg}"/></Style>
+    <Style Selector="Button.tile.qa TextBlock.stage"><Setter Property="Foreground" Value="{DynamicResource QaFg}"/></Style>
+    <Style Selector="Ellipse.env.prod"><Setter Property="Fill" Value="{DynamicResource ProdFg}"/></Style>
+    <Style Selector="Button.tile.prod /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource ProdBg}"/></Style>
+    <Style Selector="Button.tile.prod:pointerover /template/ ContentPresenter"><Setter Property="BorderBrush" Value="{DynamicResource ProdFg}"/></Style>
+    <Style Selector="Button.tile.prod TextBlock.stage"><Setter Property="Foreground" Value="{DynamicResource ProdFg}"/></Style>
+    <Style Selector="Border.rule"><Setter Property="Background" Value="{DynamicResource Line}"/><Setter Property="Width" Value="1"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
+
+    <Style Selector="DataGrid"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/><Setter Property="RowHeight" Value="36"/>
       <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Line}"/><Setter Property="VerticalGridLinesBrush" Value="{DynamicResource Line}"/></Style>
-    <Style Selector="DataGridColumnHeader"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Background" Value="{DynamicResource Panel}"/></Style>
+    <Style Selector="DataGridColumnHeader"><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="Background" Value="Transparent"/><Setter Property="AreSeparatorsVisible" Value="False"/><Setter Property="Padding" Value="8,0"/></Style>
+
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="13"/><Setter Property="MinHeight" Value="34"/><Setter Property="Padding" Value="0,6"/><Setter Property="Margin" Value="0,0,20,0"/></Style>
 
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/></Style>
     <Style Selector="TextBlock.h"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="15"/></Style>
-    <Style Selector="TextBlock.page"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="20"/></Style>
+    <Style Selector="TextBlock.page"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="24"/><Setter Property="LetterSpacing" Value="-0.5"/></Style>
+    <Style Selector="TextBlock.sub"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
     <Style Selector="TextBlock.warn"><Setter Property="Foreground" Value="{DynamicResource ModFg}"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
     <Style Selector="TextBlock.danger"><Setter Property="Foreground" Value="{DynamicResource DelFg}"/></Style>
-    <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/></Style>
-    <Style Selector="Border.badge"><Setter Property="CornerRadius" Value="6"/><Setter Property="Padding" Value="7,2"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Background" Value="{DynamicResource ModBg}"/></Style>
+    <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource Fill}"/><Setter Property="CornerRadius" Value="10"/></Style>
+    <Style Selector="Border.badge"><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="8,2"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Background" Value="{DynamicResource ModBg}"/></Style>
     <Style Selector="Border.badge > TextBlock"><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource ModFg}"/></Style>
     <Style Selector="Border.badge.add"><Setter Property="Background" Value="{DynamicResource AddBg}"/></Style>
     <Style Selector="Border.badge.add > TextBlock"><Setter Property="Foreground" Value="{DynamicResource AddFg}"/></Style>
@@ -119,5 +212,7 @@
     <Style Selector="Border.del"><Setter Property="Background" Value="{DynamicResource DelBg}"/></Style>
     <Style Selector="Border.mod"><Setter Property="Background" Value="{DynamicResource ModBg}"/></Style>
     <Style Selector="Border.none"><Setter Property="Background" Value="{DynamicResource NoneBg}"/></Style>
+    <Style Selector="Button.tile Border.badge"><Setter Property="Background" Value="{DynamicResource Panel}"/></Style>
+    <Style Selector="Border.badge.plain > TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
   </Application.Styles>
 </Application>

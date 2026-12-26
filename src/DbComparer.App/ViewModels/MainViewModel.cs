@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DbComparer.Core;
 using DbComparer.Core.Connections;
 using DbComparer.Core.Deploy;
 using DbComparer.Core.Schema;
@@ -9,20 +10,53 @@ using DbComparer.Core.Workspaces;
 
 namespace DbComparer.App.ViewModels;
 
+/// <summary>Yayın akışındaki yeri; sıralama ve renk buradan gelir.</summary>
+public enum Stage { Dev, Test, Qa, Other, Prod }
+
 public sealed partial class EnvironmentVm(EnvironmentConfig config) : ObservableObject
 {
     public EnvironmentConfig Config { get; private set; } = config;
     public string Name => Config.Name;
     public bool IsProduction => Config.IsProduction;
+    public Stage Stage => IsProduction ? Stage.Prod : StageOf(Name);
+    public bool IsDev => Stage == Stage.Dev;
+    public bool IsTest => Stage == Stage.Test;
+    public bool IsQa => Stage == Stage.Qa;
+    public bool IsProd => Stage == Stage.Prod;
+
+    static Stage StageOf(string name)
+    {
+        var n = name.ToLowerInvariant();
+        bool Has(params string[] words) => words.Any(n.Contains);
+        // "preprod" prod değildir; önce o bakılır.
+        return Has("qa", "uat", "stag", "preprod", "pre-prod", "pre prod", "kabul") ? Stage.Qa
+            : Has("prod", "live", "canlı", "canli") ? Stage.Prod
+            : Has("test") ? Stage.Test
+            : Has("dev", "local", "geliştirme", "gelistirme") ? Stage.Dev : Stage.Other;
+    }
     public string Address => $"{Config.Host}{(Config.Port is { } p ? $":{p}" : "")} / {Config.Database}";
     public override string ToString() => Name;
-    public void Update(EnvironmentConfig c) { Config = c; OnPropertyChanged(string.Empty); }
+    public void Update(EnvironmentConfig c) { (Config, Info, DiscoveryError) = (c, null, null); OnPropertyChanged(string.Empty); }
+
+    /// <summary>Son keşfin sonucu; diske yazılmaz.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine), nameof(InfoTip))] DbInfo? _info;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine), nameof(InfoTip))] string? _discoveryError;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(InfoLine))] bool _isDiscovering;
+    public string InfoLine => IsDiscovering ? L.T("Keşfediliyor…") : Info?.Short ?? (DiscoveryError != null ? L.T("Bağlanılamadı") : "");
+    public string InfoTip => $"{Address}\n\n{Info?.Details ?? DiscoveryError ?? L.T("Sürüm ve yetki bilgisi için ortam menüsünden Keşfet'i seç.")}";
 }
 
 public sealed partial class MainViewModel : ObservableObject
 {
     public IDialogs Dialogs { get; }
-    readonly PasswordStore _passwords = new();
+    readonly PasswordStore _passwords;
+    /// <summary>Dil değişince pencere yeniden kurulur; oturum parolaları yeni pencereye taşınır.</summary>
+    public PasswordStore Passwords => _passwords;
+    public Action<string>? ChangeLanguage { get; set; }
+    public string OtherLanguage => L.IsEnglish ? "Türkçe" : "English";
+    [RelayCommand] void SwitchLanguage() => ChangeLanguage?.Invoke(L.IsEnglish ? "tr" : "en");
+    public static string AppVersion { get; } = "DbComparer " + typeof(MainViewModel).Assembly.GetName().Version!.ToString(3);
+    public string? WorkspacePath => _path;
     string? _path;
     CancellationTokenSource? _cts;
 
@@ -31,7 +65,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] EnvironmentVm? _target;
     [ObservableProperty] EnvironmentVm? _selectedEnvironment;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle))] bool _isBusy;
-    [ObservableProperty] string _status = "Hazır";
+    [ObservableProperty] string _status = L.T("Hazır");
     [ObservableProperty] int _selectedTab;
 
     public ObservableCollection<EnvironmentVm> Environments { get; } = [];
@@ -49,8 +83,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     static string SettingsFile => Path.Combine(AppPaths.Root, "recent.json");
 
-    public MainViewModel(IDialogs dialogs)
+    public MainViewModel(IDialogs dialogs, PasswordStore? passwords = null)
     {
+        _passwords = passwords ?? new();
         Dialogs = dialogs;
         Schema = new(this);
         Data = new(this);
@@ -73,7 +108,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Menü, öğeleri yüklenirken -1 yazar; bu geçerli bir sayfa değildir.</summary>
     partial void OnSelectedTabChanged(int oldValue, int newValue) { if (newValue < 0) SelectedTab = Math.Max(oldValue, 0); }
 
-    partial void OnSourceChanged(EnvironmentVm? value) => ClearResults();
+    partial void OnSourceChanged(EnvironmentVm? value) { ClearResults(); Overview.Refresh(); }
     partial void OnTargetChanged(EnvironmentVm? value) => ClearResults();
 
     public void ClearResults()
@@ -86,7 +121,7 @@ public sealed partial class MainViewModel : ObservableObject
     async Task NewWorkspace()
     {
         if (await Dialogs.NewWorkspace() is not { } a) return;
-        if (await Dialogs.PickSave("Workspace'i kaydet", a.name, Workspace.Extension) is not { } path) return;
+        if (await Dialogs.PickSave(L.T("Workspace'i kaydet"), a.name, Workspace.Extension) is not { } path) return;
         new Workspace { Name = a.name, Engine = a.engine }.Save(path);
         await Load(path);
     }
@@ -94,7 +129,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     async Task OpenWorkspace()
     {
-        if (await Dialogs.PickOpen("Workspace aç") is { } path) await Load(path);
+        if (await Dialogs.PickOpen(L.T("Workspace aç")) is { } path) await Load(path);
     }
 
     [RelayCommand] Task OpenRecent(string path) => Load(path);
@@ -106,14 +141,14 @@ public sealed partial class MainViewModel : ObservableObject
         catch (Exception e)
         {
             Recent.Remove(path);
-            await Dialogs.Message("Workspace açılamadı", e.Message);
+            await Dialogs.Message(L.T("Workspace açılamadı"), e.Message);
             return;
         }
         ClearResults(); // tablo ayarları eski workspace'e kaydedilsin, yenisine karışmasın
         _path = path;
         Workspace = w;
         Environments.Clear();
-        foreach (var e in w.Environments) Environments.Add(new(e));
+        foreach (var e in w.Environments.Select(e => new EnvironmentVm(e)).OrderBy(e => e.Stage)) Environments.Add(e);
         Source = Environments.FirstOrDefault();
         Target = Environments.Skip(1).FirstOrDefault();
         Overview.Clear();
@@ -124,7 +159,7 @@ public sealed partial class MainViewModel : ObservableObject
         Directory.CreateDirectory(AppPaths.Root);
         File.WriteAllText(SettingsFile, JsonSerializer.Serialize(Recent));
         OnPropertyChanged(nameof(SelectedTab));
-        Status = $"{w.Name} açıldı";
+        Status = L.F($"{w.Name} açıldı");
     }
 
     /// <summary>Workspace dosyası her değişiklikte kaydedilir.</summary>
@@ -133,14 +168,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (Workspace == null || _path == null) return;
         Workspace.Environments = [.. Environments.Select(e => e.Config)];
         try { Workspace.Save(_path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = $"Workspace kaydedilemedi: {e.Message}"; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Status = L.F($"Workspace kaydedilemedi: {e.Message}"); }
     }
 
     [RelayCommand]
     async Task AddEnvironment()
     {
         if (Workspace == null) return;
-        var suggested = new[] { "Dev", "Test", "QA", "Prod" }.FirstOrDefault(n => Environments.All(e => !e.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) ?? "Ortam";
+        var suggested = new[] { "Dev", "Test", "QA", "Prod" }.FirstOrDefault(n => Environments.All(e => !e.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) ?? L.T("Ortam");
         var like = Environments.LastOrDefault()?.Config;
         var c = new EnvironmentConfig
         {
@@ -149,13 +184,14 @@ public sealed partial class MainViewModel : ObservableObject
         };
         if (await Dialogs.EditEnvironment(c, Workspace.Engine, true, TestConnection) is not { } a) return;
         var vm = new EnvironmentVm(a.Env);
-        Environments.Add(vm);
+        Environments.Insert(Environments.Count(e => e.Stage <= vm.Stage), vm);
         StorePassword(a);
         Source ??= vm;
         if (Target == null && Source != vm) Target = vm;
         Overview.Clear();
         Ef.Clear();
         Save();
+        await Discover(vm, ask: false);
     }
 
     [RelayCommand]
@@ -163,17 +199,45 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (await Dialogs.EditEnvironment(env.Config, Workspace!.Engine, false, TestConnection) is not { } a) return;
         env.Update(a.Env);
+        var (from, to) = (Environments.IndexOf(env), Environments.Count(e => e != env && e.Stage <= env.Stage));
+        if (from != to)
+        {
+            var (s, t) = (Source, Target);
+            Environments.Move(from, to);
+            (Source, Target) = (s, t); // açılır listeler taşımada seçimi bırakabilir
+        }
         StorePassword(a);
         ClearResults(); // eski bağlantının sonuçları artık bu ortama ait değil
         Overview.Clear();
         Ef.Clear();
         Save();
+        await Discover(env, ask: false);
+    }
+
+    [RelayCommand] Task DiscoverEnvironment(EnvironmentVm env) => Discover(env, ask: true);
+
+    /// <summary>Sürüm, boyut ve yetkileri okur. ask false ise parola bilinmiyorken sessizce geçer.</summary>
+    public async Task Discover(EnvironmentVm env, bool ask)
+    {
+        if (!ask && !env.Config.UseWindowsAuth && _passwords.Get(env.Config.Id) == null) return;
+        if (await Connect(env) is not { } k) return;
+        var config = env.Config;
+        env.IsDiscovering = true;
+        DbInfo? info = null;
+        string? error = null;
+        try { info = await Task.Run(() => DbDiscovery.ReadAsync(k)); }
+        catch (Exception e) { error = e.Message; }
+        env.IsDiscovering = false;
+        if (env.Config != config) return; // bu arada düzenlendi; sonuç eski bağlantıya ait
+        (env.Info, env.DiscoveryError) = (info, error);
+        Overview.Refresh();
+        Status = error == null ? $"{env.Name}: {info!.Short}" : L.F($"{env.Name} keşfedilemedi: {error}");
     }
 
     [RelayCommand]
     async Task RemoveEnvironment(EnvironmentVm env)
     {
-        if (!await Dialogs.Confirm("Ortamı kaldır", $"'{env.Name}' bu workspace'ten kaldırılsın mı? Veritabanına dokunulmaz.", "Kaldır")) return;
+        if (!await Dialogs.Confirm(L.T("Ortamı kaldır"), L.F($"'{env.Name}' bu workspace'ten kaldırılsın mı? Veritabanına dokunulmaz."), L.T("Kaldır"))) return;
         Environments.Remove(env);
         _passwords.Forget(env.Config.Id);
         if (Source == env) Source = null;
@@ -194,8 +258,8 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var k = DbConnector.From(Workspace!.Engine, env, password ?? _passwords.Get(env.Id));
-            await using var c = await Task.Run(() => k.OpenAsync());
-            return $"✓ Bağlandı (sürüm {c.ServerVersion})";
+            var info = await Task.Run(() => DbDiscovery.ReadAsync(k));
+            return L.F($"✓ Bağlandı\n{info.Details}");
         }
         catch (Exception e) { return $"✗ {e.Message}"; }
     }
@@ -217,8 +281,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task<(EnvironmentVm env, DbConnector k)[]?> ConnectPair()
     {
-        if (Source is not { } s || Target is not { } t) { await Dialogs.Message("Ortam seç", "Önce kaynak ve hedef ortamı seç."); return null; }
-        if (s == t) { await Dialogs.Message("Aynı ortam", "Kaynak ve hedef farklı olmalı."); return null; }
+        if (Source is not { } s || Target is not { } t) { await Dialogs.Message(L.T("Ortam seç"), L.T("Önce kaynak ve hedef ortamı seç.")); return null; }
+        if (s == t) { await Dialogs.Message(L.T("Aynı ortam"), L.T("Kaynak ve hedef farklı olmalı.")); return null; }
         if (await Connect(s) is not { } a || await Connect(t) is not { } b) return null;
         return [(s, a), (t, b)];
     }
@@ -236,11 +300,11 @@ public sealed partial class MainViewModel : ObservableObject
             await Task.Run(() => work(ct), ct);
             return true;
         }
-        catch (Exception) when (_cts.IsCancellationRequested) { Status = "İptal edildi"; return false; }
+        catch (Exception) when (_cts.IsCancellationRequested) { Status = L.T("İptal edildi"); return false; }
         catch (Exception e)
         {
-            Status = "Hata oluştu";
-            await Dialogs.Message("Hata", e.Message);
+            Status = L.T("Hata oluştu");
+            await Dialogs.Message(L.T("Hata"), e.Message);
             return false;
         }
         finally { IsBusy = false; _cts.Dispose(); _cts = null; }
@@ -249,19 +313,19 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Önizleme → onay (prod'da ad yazarak) → uygulama. Uygulandıysa true.</summary>
     public async Task<bool> Deploy(string title, DeployScript script, string source, EnvironmentVm target, DbConnector k, Func<CancellationToken, Task> before, Func<CancellationToken, Task>? after = null)
     {
-        if (script.IsEmpty) { await Dialogs.Message("Seçim yok", "Aktarılacak bir değişiklik seçilmedi."); return false; }
+        if (script.IsEmpty) { await Dialogs.Message(L.T("Seçim yok"), L.T("Aktarılacak bir değişiklik seçilmedi.")); return false; }
         if (!await Dialogs.PreviewScript($"{title}: {source} → {target.Name}", script, target.Name, target.IsProduction)) return false;
-        var text = $"{script.Statements.Count + script.PreStatements.Count} ifade '{target.Name}' ortamında çalıştırılacak:\n{target.Address}";
-        if (target.IsProduction ? !await Dialogs.ConfirmProduction(target.Name, text) : !await Dialogs.Confirm("Değişiklikleri uygula", text, "Uygula")) return false;
+        var text = L.F($"{script.Statements.Count + script.PreStatements.Count} ifade '{target.Name}' ortamında çalıştırılacak:\n{target.Address}");
+        if (target.IsProduction ? !await Dialogs.ConfirmProduction(target.Name, text) : !await Dialogs.Confirm(L.T("Değişiklikleri uygula"), text, L.T("Uygula"))) return false;
         var progress = new Progress<(int done, int total)>(p => { if (IsBusy) Status = $"{target.Name}: {p.done}/{p.total}"; });
-        var ok = await Run($"{target.Name} güncelleniyor…", async ct =>
+        var ok = await Run(L.F($"{target.Name} güncelleniyor…"), async ct =>
         {
             await before(ct);
             await script.ExecuteAsync(k, progress, ct);
         });
         if (!ok) return false;
-        if (after != null) await Run("Geri alma script'i hazırlanıyor…", after);
-        Status = $"{target.Name} güncellendi. Geri alma dosyaları: {AppPaths.Backups}";
+        if (after != null) await Run(L.T("Geri alma script'i hazırlanıyor…"), after);
+        Status = L.F($"{target.Name} güncellendi. Geri alma dosyaları: {AppPaths.Backups}");
         return true;
     }
 

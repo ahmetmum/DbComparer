@@ -51,7 +51,7 @@ public static class DataComparer
     {
         var k = key is { Count: > 0 } ? key.ToList() : DefaultKey(target);
         var name = $"{target.Schema}.{target.Name}";
-        if (k.Count == 0) throw new InvalidOperationException($"{name}: birincil anahtar ya da benzersiz index yok. Eşleştirme kolonlarını seç.");
+        if (k.Count == 0) throw new InvalidOperationException(L.F($"{name}: birincil anahtar ya da benzersiz index yok. Eşleştirme kolonlarını seç."));
         var notes = new List<string>();
         var src = source.Columns.ToDictionary(c => c.Name);
         var cols = new List<ColumnDef>();
@@ -59,14 +59,14 @@ public static class DataComparer
         {
             var inKey = k.Contains(c.Name);
             if (!inKey && ignored?.Contains(c.Name) == true) continue;
-            if (!src.Remove(c.Name, out var s)) { notes.Add($"'{c.Name}' yalnızca hedefte var, atlandı"); continue; }
+            if (!src.Remove(c.Name, out var s)) { notes.Add(L.F($"'{c.Name}' yalnızca hedefte var, atlandı")); continue; }
             if (c.Generated != null || s.Generated != null) continue;
-            if (engine == DbEngine.SqlServer && MsUnsupported.Contains(c.Type)) { notes.Add($"'{c.Name}' ({c.Type}) karşılaştırılamıyor, atlandı"); continue; }
+            if (engine == DbEngine.SqlServer && MsUnsupported.Contains(c.Type)) { notes.Add(L.F($"'{c.Name}' ({c.Type}) karşılaştırılamıyor, atlandı")); continue; }
             cols.Add(c);
         }
-        foreach (var s in src.Keys) notes.Add($"'{s}' yalnızca kaynakta var, atlandı (önce şemayı aktar)");
+        foreach (var s in src.Keys) notes.Add(L.F($"'{s}' yalnızca kaynakta var, atlandı (önce şemayı aktar)"));
         foreach (var x in k)
-            if (cols.All(c => c.Name != x)) throw new InvalidOperationException($"{name}: anahtar kolon '{x}' iki tarafta da karşılaştırılabilir değil.");
+            if (cols.All(c => c.Name != x)) throw new InvalidOperationException(L.F($"{name}: anahtar kolon '{x}' iki tarafta da karşılaştırılabilir değil."));
         return new() { Source = source, Target = target, KeyColumns = k, Columns = cols, Where = string.IsNullOrWhiteSpace(where) ? null : where.Trim(), Notes = notes };
     }
 
@@ -82,8 +82,8 @@ public static class DataComparer
         var cmp = new KeyComparer(keyIdx, integer, engine);
         var result = new TableDataDiff { Spec = spec };
 
-        await using var a = await RowStream.OpenAsync(source, BuildSelect(engine, spec, spec.Source, integer), spec, cmp, "Kaynak", ct);
-        await using var b = await RowStream.OpenAsync(target, BuildSelect(engine, spec, spec.Target, integer), spec, cmp, "Hedef", ct);
+        await using var a = await RowStream.OpenAsync(source, BuildSelect(engine, spec, spec.Source, integer), spec, cmp, L.T("Kaynak"), ct);
+        await using var b = await RowStream.OpenAsync(target, BuildSelect(engine, spec, spec.Target, integer), spec, cmp, L.T("Hedef"), ct);
         var next = await Task.WhenAll(a.NextAsync(ct), b.NextAsync(ct));
         var (s, t) = (next[0], next[1]);
         long n = 0;
@@ -177,7 +177,7 @@ public static class DataComparer
         public void RequireKey(string?[] row, string side)
         {
             foreach (var i in idx)
-                if (row[i] == null) throw new InvalidOperationException($"{side}: eşleştirme anahtarında NULL değer var. Başka bir anahtar seç ya da WHERE ile dışarıda bırak.");
+                if (row[i] == null) throw new InvalidOperationException(L.F($"{side}: eşleştirme anahtarında NULL değer var. Başka bir anahtar seç ya da WHERE ile dışarıda bırak."));
         }
 
         /// <summary>UTF-8 bayt sırası = kod noktası sırası; UTF-16'dan yalnızca surrogate çiftlerinde ayrılır.</summary>
@@ -234,8 +234,8 @@ public static class DataComparer
             if (_prev != null)
             {
                 var c = _cmp.Compare(_prev, row);
-                if (c == 0) throw new InvalidOperationException($"{_side}: {_spec.Key} tablosunda seçilen anahtar benzersiz değil ({string.Join(", ", _spec.KeyColumns)}).");
-                if (c > 0) throw new InvalidOperationException($"{_side}: {_spec.Key} satırları beklenen sırada gelmedi; bu anahtarla güvenli karşılaştırma yapılamıyor.");
+                if (c == 0) throw new InvalidOperationException(L.F($"{_side}: {_spec.Key} tablosunda seçilen anahtar benzersiz değil ({string.Join(", ", _spec.KeyColumns)})."));
+                if (c > 0) throw new InvalidOperationException(L.F($"{_side}: {_spec.Key} satırları beklenen sırada gelmedi; bu anahtarla güvenli karşılaştırma yapılamıyor."));
             }
             return _prev = row;
         }

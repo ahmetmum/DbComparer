@@ -49,7 +49,7 @@ public static class EfTool
 
         Process proc;
         try { proc = Process.Start(info)!; }
-        catch (Win32Exception e) { throw new EfToolException(".NET SDK bulunamadı (dotnet komutu çalışmıyor).", e); }
+        catch (Win32Exception e) { throw new EfToolException(L.T(".NET SDK bulunamadı (dotnet komutu çalışmıyor)."), e); }
         using (proc)
         {
             var stdout = proc.StandardOutput.ReadToEndAsync(CancellationToken.None);
@@ -61,9 +61,9 @@ public static class EfTool
             var all = lines.Concat((await stderr).ReplaceLineEndings("\n").Split('\n')).ToArray();
             var text = string.Join('\n', all);
             if (text.Contains("dotnet-ef") && !Prefixed(all, "error:").Any())
-                throw new EfToolException("'dotnet ef' aracı kurulu değil. Kurmak için: dotnet tool install --global dotnet-ef");
+                throw new EfToolException(L.T("'dotnet ef' aracı kurulu değil. Kurmak için: dotnet tool install --global dotnet-ef"));
             var errors = Prefixed(all, "error:").Where(x => x.Trim() != "").ToList();
-            throw new EfToolException("dotnet ef başarısız oldu:\n" + (errors.Count > 0 ? string.Join('\n', errors) : text.Trim()));
+            throw new EfToolException(L.T("dotnet ef başarısız oldu:\n") + (errors.Count > 0 ? string.Join('\n', errors) : text.Trim()));
         }
     }
 

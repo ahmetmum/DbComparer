@@ -1,0 +1,62 @@
+name: release
+
+# "v1.2.3" etiketi gönderilince kurulum dosyasını üretir, dener ve Releases'a koyar.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Derle
+        run: |
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
+          "VERSION=$v" >> $env:GITHUB_ENV
+          dotnet publish src/DbComparer.App -c Release -r win-x64 --self-contained -p:Version=$v -p:DebugType=none -o publish/win-x64
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: Kurulum dosyası ve taşınabilir zip
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:VERSION" installer\DbComparer.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive publish/win-x64/* "publish/DbComparer-$env:VERSION-win-x64.zip"
+          Get-ChildItem publish -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content publish/SHA256SUMS.txt
+          Get-Content publish/SHA256SUMS.txt
+
+      - name: Kur, aç, kaldır
+        run: |
+          $p = Start-Process "publish\DbComparer-$env:VERSION-setup.exe" '/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER' -Wait -PassThru
+          if ($p.ExitCode) { throw "kurulum: $($p.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Programs\DbComparer"
+          $app = Start-Process "$dir\DbComparer.exe" -PassThru
+          for ($i = 0; $i -lt 30 -and -not $app.MainWindowTitle; $i++) { Start-Sleep 1; $app.Refresh() }
+          if ($app.MainWindowTitle -ne 'DbComparer') { throw "pencere açılmadı: '$($app.MainWindowTitle)'" }
+          $app.CloseMainWindow() | Out-Null
+          if (-not $app.WaitForExit(15000)) { throw 'uygulama kapanmadı' }
+          if ($app.ExitCode) { throw "çıkış kodu $($app.ExitCode)" }
+          Start-Process "$dir\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$dir\DbComparer.exe") { throw 'kaldırma eksik' }
+          'Kurulum, açılış ve kaldırma tamam'
+
+      - name: Yayınla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem publish -File).FullName --title "DbComparer $env:VERSION" --notes-file docs/SURUM.md
+          if ($LASTEXITCODE) { exit 1 }

@@ -1,53 +1,50 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DbComparer.App.ViewModels"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="using:DbComparer.App.Views" xmlns:vm="using:DbComparer.App.ViewModels"
              x:Class="DbComparer.App.Views.SchemaView" x:DataType="vm:SchemaViewModel" FontSize="13">
   <Panel>
     <StackPanel IsVisible="{Binding !HasResult}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="420">
       <Path Classes="icon" Width="36" Height="36" Data="{StaticResource IconSchema}"/>
       <TextBlock Classes="h" Text="{Binding Summary}" TextAlignment="Center" TextWrapping="Wrap"/>
-      <TextBlock Classes="muted" FontSize="13" Text="Tablo, index, view, fonksiyon ve yetki farklarını gösterir. Onaylamadan hiçbir şey yazılmaz." TextAlignment="Center" TextWrapping="Wrap"/>
-      <Button Classes="accent" Content="Şemaları karşılaştır" Command="{Binding CompareCommand}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
+      <TextBlock Classes="muted" FontSize="13" Text="{v:T 'Tablo, index, view, fonksiyon ve yetki farklarını gösterir. Onaylamadan hiçbir şey yazılmaz.'}" TextAlignment="Center" TextWrapping="Wrap"/>
+      <Button Classes="accent" Content="{v:T 'Şemaları karşılaştır'}" Command="{Binding CompareCommand}" HorizontalAlignment="Center" Margin="0,6,0,0"/>
     </StackPanel>
   <DockPanel IsVisible="{Binding HasResult}">
-    <TextBlock DockPanel.Dock="Top" Classes="page" Text="Şema farkları" Margin="0,0,0,10"/>
-    <WrapPanel DockPanel.Dock="Top" ItemSpacing="10" LineSpacing="6">
-      <Button Content="Yeniden karşılaştır" Command="{Binding CompareCommand}"/>
-      <CheckBox Content="Boşluk farklarını yok say" IsChecked="{Binding IgnoreWhitespace}"/>
-      <CheckBox Content="Collation farkını yok say" IsChecked="{Binding IgnoreCollation}"/>
-      <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-    </WrapPanel>
-    <Expander DockPanel.Dock="Bottom" Header="Karşılaştırılamayanlar" IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,8,0,0" HorizontalAlignment="Stretch">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,16">
+      <StackPanel Spacing="3"><TextBlock Classes="page" Text="{v:T 'Şema farkları'}"/><TextBlock Classes="sub" Text="{Binding Summary}"/></StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"><CheckBox Content="{v:T 'Boşlukları yok say'}" IsChecked="{Binding IgnoreWhitespace}" Margin="0,0,8,0"/><CheckBox Content="{v:T 'Collation\'ı yok say'}" IsChecked="{Binding IgnoreCollation}" Margin="0,0,8,0"/><Button Content="{v:T 'Yeniden karşılaştır'}" Command="{Binding CompareCommand}"/></StackPanel>
+    </Grid>
+    <Expander DockPanel.Dock="Bottom" Header="{v:T 'Karşılaştırılamayanlar'}" IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Margin="0,8,0,0" HorizontalAlignment="Stretch">
       <ScrollViewer MaxHeight="120"><SelectableTextBlock Text="{Binding Notes}"/></ScrollViewer>
     </Expander>
-    <Grid ColumnDefinitions="430,14,*" Margin="0,10,0,0" IsVisible="{Binding HasResult}">
+    <Grid ColumnDefinitions="430,33,*" IsVisible="{Binding HasResult}">
       <DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-          <TextBox PlaceholderText="Nesne ara" Text="{Binding Search}"/>
-          <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding KindFilter}" MinWidth="110"/>
-          <ComboBox Grid.Column="2" ItemsSource="{Binding States}" SelectedItem="{Binding StateFilter}" MinWidth="90"/>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox PlaceholderText="{v:T 'Nesne ara'}" Text="{Binding Search}"><TextBox.InnerLeftContent><Path Classes="icon" Width="13" Height="13" Margin="10,0,0,0" Data="{StaticResource IconSearch}"/></TextBox.InnerLeftContent></TextBox>
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Kinds}" SelectedItem="{Binding KindFilter}" MinWidth="120" AutomationProperties.Name="{v:T 'Nesne türü'}"/>
         </Grid>
-        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,6">
-          <Button Content="Listelenenleri seç" Command="{Binding SelectVisibleCommand}"/>
-          <Button Content="Seçimi kaldır" Command="{Binding ClearVisibleCommand}"/>
-        </StackPanel>
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-          <Button DockPanel.Dock="Right" Classes="accent" Content="SQL'i önizle…" Command="{Binding PreviewCommand}"/>
-          <TextBlock VerticalAlignment="Center" Text="{Binding SelectedCount, StringFormat='{}{0} değişiklik seçili'}"/>
+        <DockPanel DockPanel.Dock="Top" Margin="0,8">
+          <Button DockPanel.Dock="Right" Classes="quiet" Content="{v:T 'Temizle'}" Padding="8,6" Command="{Binding ClearVisibleCommand}" ToolTip.Tip="{v:T 'Listelenenlerin seçimini kaldır'}"/>
+          <Button DockPanel.Dock="Right" Classes="quiet" Content="{v:T 'Tümünü seç'}" Padding="8,6" Command="{Binding SelectVisibleCommand}" ToolTip.Tip="{v:T 'Listelenenleri seç'}"/>
+          <ListBox Classes="seg" ItemsSource="{Binding States}" SelectedItem="{Binding StateFilter}"/>
         </DockPanel>
-        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+          <Button DockPanel.Dock="Right" Classes="accent" Content="{v:T 'SQL\'i önizle…'}" Command="{Binding PreviewCommand}"/>
+          <TextBlock VerticalAlignment="Center" Text="{Binding SelectedCount, StringFormat={v:T '{}{0} değişiklik seçili'}}"/>
+        </DockPanel>
+        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:DiffVm">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                 <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}" MinWidth="0"/>
                 <StackPanel Grid.Column="1"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/><TextBlock Classes="muted" Text="{Binding Kind}"/></StackPanel>
-                <TextBlock Grid.Column="2" Text="⚠" Foreground="{DynamicResource ModFg}" VerticalAlignment="Center" IsVisible="{Binding HasWarning}" ToolTip.Tip="Uyarı var"/>
+                <TextBlock Grid.Column="2" Text="⚠" Foreground="{DynamicResource ModFg}" VerticalAlignment="Center" IsVisible="{Binding HasWarning}" ToolTip.Tip="{v:T 'Uyarı var'}"/>
                 <Border Grid.Column="3" Classes="badge" Classes.add="{Binding IsNew}" Classes.del="{Binding IsExtra}"><TextBlock Text="{Binding State}"/></Border>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
       </DockPanel>
-      <GridSplitter Grid.Column="1" Background="Transparent"/>
-      <Grid Grid.Column="2" RowDefinitions="Auto,*" DataContext="{Binding Selected}" x:DataType="vm:DiffVm" RowSpacing="8" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Border Grid.Column="1" Classes="rule"/><GridSplitter Grid.Column="1" Background="Transparent"/>
+      <Grid Grid.Column="2" RowDefinitions="Auto,*" DataContext="{Binding Selected}" x:DataType="vm:DiffVm" RowSpacing="14" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
         <Border Classes="card" Padding="12,8">
           <ScrollViewer MaxHeight="210">
             <ItemsControl ItemsSource="{Binding Changes}">
@@ -62,8 +59,8 @@
           </ScrollViewer>
         </Border>
         <DockPanel Grid.Row="1">
-          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" Margin="4,0,0,4"><TextBlock Classes="muted" Text="Kaynak"/><TextBlock Grid.Column="1" Classes="muted" Text="Hedef (şu an)"/></Grid>
-          <ListBox Classes="code" ItemsSource="{Binding Lines}" BorderBrush="{DynamicResource Line}" BorderThickness="1" FontFamily="{StaticResource Mono}" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,*" Margin="4,0,0,4"><TextBlock Classes="muted" Text="{v:T 'Kaynak'}"/><TextBlock Grid.Column="1" Classes="muted" Text="{v:T 'Hedef (şu an)'}"/></Grid>
+          <ListBox Classes="code" ItemsSource="{Binding Lines}" FontFamily="{StaticResource Mono}" FontSize="12" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:DiffLine">
                 <Grid ColumnDefinitions="*,2,*">

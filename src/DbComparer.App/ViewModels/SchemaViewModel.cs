@@ -1,3 +1,4 @@
+using DbComparer.Core;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DbComparer.Core.Connections;
@@ -12,13 +13,13 @@ public static class Texts
 {
     public static string Kind(ObjectKind k) => k switch
     {
-        ObjectKind.Role => "Rol", ObjectKind.Schema => "Şema", ObjectKind.Extension => "Eklenti", ObjectKind.Type => "Tip", ObjectKind.Sequence => "Sequence",
-        ObjectKind.Function => "Fonksiyon", ObjectKind.Table => "Tablo", ObjectKind.View => "View", ObjectKind.MaterializedView => "Materialized view",
-        ObjectKind.Procedure => "Prosedür", ObjectKind.Trigger => "Trigger", _ => "Yetki",
+        ObjectKind.Role => L.T("Rol"), ObjectKind.Schema => L.T("Şema"), ObjectKind.Extension => L.T("Eklenti"), ObjectKind.Type => L.T("Tip"), ObjectKind.Sequence => "Sequence",
+        ObjectKind.Function => L.T("Fonksiyon"), ObjectKind.Table => L.T("Tablo"), ObjectKind.View => "View", ObjectKind.MaterializedView => "Materialized view",
+        ObjectKind.Procedure => L.T("Prosedür"), ObjectKind.Trigger => "Trigger", _ => L.T("Yetki"),
     };
     public static string State(DiffState s) => s switch
     {
-        DiffState.OnlyInSource => "Yeni", DiffState.OnlyInTarget => "Fazla", DiffState.Different => "Farklı", _ => "Aynı",
+        DiffState.OnlyInSource => L.T("Yeni"), DiffState.OnlyInTarget => L.T("Fazla"), DiffState.Different => L.T("Farklı"), _ => L.T("Aynı"),
     };
 }
 
@@ -104,7 +105,7 @@ public sealed partial class DiffVm : ObservableObject
 
 public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObject
 {
-    public const string All = "Tümü";
+    static string All => L.T("Tümü");
     SchemaComparison? _cmp;
     (EnvironmentVm env, DbConnector k)[]? _pair;
     List<DiffVm> _all = [];
@@ -114,7 +115,7 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
     [ObservableProperty] string _search = "";
     [ObservableProperty] string _kindFilter = All;
     [ObservableProperty] string _stateFilter = All;
-    [ObservableProperty] string _summary = "Kaynak ve hedefi seçip karşılaştırmayı başlat.";
+    [ObservableProperty] string _summary = L.T("Kaynak ve hedefi seçip karşılaştırmayı başlat.");
     [ObservableProperty] string _notes = "";
     [ObservableProperty] bool _hasResult;
     [ObservableProperty] int _selectedCount;
@@ -129,7 +130,7 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
     partial void OnKindFilterChanged(string value) => Filter();
     partial void OnStateFilterChanged(string value) => Filter();
 
-    void Filter() => Items = [.. _all.Where(d => (KindFilter is null or All || d.Kind == KindFilter) && (StateFilter is null or All || d.State == StateFilter)
+    void Filter() => Items = [.. _all.Where(d => (KindFilter == null || KindFilter == All || d.Kind == KindFilter) && (StateFilter == null || StateFilter == All || d.State == StateFilter)
                                                  && d.Name.Contains(Search ?? "", StringComparison.OrdinalIgnoreCase))];
 
     public void RefreshCount() => SelectedCount = _all.Sum(d => d.Diff.Changes.Count(c => c.Selected));
@@ -142,7 +143,7 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
         HasResult = false;
         SelectedCount = 0;
         Notes = "";
-        Summary = "Kaynak ve hedefi seçip karşılaştırmayı başlat.";
+        Summary = L.T("Kaynak ve hedefi seçip karşılaştırmayı başlat.");
     }
 
     [RelayCommand]
@@ -151,7 +152,7 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
         if (await main.ConnectPair() is not { } pair) return;
         SchemaComparison? cmp = null;
         var options = new CompareOptions { IgnoreWhitespace = IgnoreWhitespace, IgnoreCollation = IgnoreCollation };
-        if (!await main.Run($"{pair[0].env.Name} ve {pair[1].env.Name} şemaları okunuyor…", async ct =>
+        if (!await main.Run(L.F($"{pair[0].env.Name} ve {pair[1].env.Name} şemaları okunuyor…"), async ct =>
             {
                 var s = await Task.WhenAll(SchemaReader.ReadAsync(pair[0].k, ct), SchemaReader.ReadAsync(pair[1].k, ct));
                 cmp = SchemaComparer.Compare(s[0], s[1], options);
@@ -166,9 +167,9 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
         HasResult = _all.Count > 0;
         RefreshCount();
         int N(DiffState s) => _all.Count(d => d.Diff.State == s);
-        Summary = _all.Count == 0 ? "Şemalar aynı." : $"{N(DiffState.OnlyInSource)} yeni · {N(DiffState.Different)} farklı · {N(DiffState.OnlyInTarget)} hedefte fazla";
+        Summary = _all.Count == 0 ? L.T("Şemalar aynı.") : L.F($"{N(DiffState.OnlyInSource)} yeni · {N(DiffState.Different)} farklı · {N(DiffState.OnlyInTarget)} hedefte fazla");
         Notes = string.Join("\n", cmp.Source.Warnings.Select(w => $"{pair[0].env.Name}: {w}").Concat(cmp.Target.Warnings.Select(w => $"{pair[1].env.Name}: {w}")));
-        main.Status = "Şema karşılaştırması bitti";
+        main.Status = L.T("Şema karşılaştırması bitti");
     }
 
     [RelayCommand] void SelectVisible() { foreach (var d in Items) d.SelectAll(true); }
@@ -180,20 +181,20 @@ public sealed partial class SchemaViewModel(MainViewModel main) : ObservableObje
         if (_cmp is not { } cmp || _pair is not { } p) return;
         var script = SchemaScriptBuilder.Build(cmp);
         if (cmp.Target.Tables.Any(t => t.Name == Core.Ef.EfMigrations.HistoryTable))
-            script.Warnings.Insert(0, $"'{p[1].env.Name}' EF Core migration'ları ile yönetiliyor. Şemayı buradan değiştirmek migration geçmişini güncellemez; sonraki 'database update' çakışabilir.");
+            script.Warnings.Insert(0, L.F($"'{p[1].env.Name}' EF Core migration'ları ile yönetiliyor. Şemayı buradan değiştirmek migration geçmişini güncellemez; sonraki 'database update' çakışabilir."));
         var before = cmp.Target.ToJson();
-        var ok = await main.Deploy("Şema aktarımı", script, p[0].env.Name, p[1].env, p[1].k, async ct =>
+        var ok = await main.Deploy(L.T("Şema aktarımı"), script, p[0].env.Name, p[1].env, p[1].k, async ct =>
         {
             if ((await SchemaReader.ReadAsync(p[1].k, ct)).ToJson() != before)
-                throw new InvalidOperationException("Hedef şema karşılaştırmadan sonra değişmiş. Yeniden karşılaştır.");
+                throw new InvalidOperationException(L.T("Hedef şema karşılaştırmadan sonra değişmiş. Yeniden karşılaştır."));
             await File.WriteAllTextAsync(MainViewModel.BackupPath(p[1].env, "sema", ".json"), before, ct);
         }, async ct =>
         {
             var undo = SchemaComparer.Compare(cmp.Target, await SchemaReader.ReadAsync(p[1].k, ct));
             foreach (var c in undo.Diffs.SelectMany(d => d.Changes)) c.Selected = !c.IsManual;
             var s = SchemaScriptBuilder.Build(undo);
-            s.Warnings.Insert(0, "Yalnızca yapıyı geri getirir; silinen kolon ve tablolardaki veri geri gelmez.");
-            s.Save(MainViewModel.BackupPath(p[1].env, "sema-geri-al", ".sql"), "Şema geri alma");
+            s.Warnings.Insert(0, L.T("Yalnızca yapıyı geri getirir; silinen kolon ve tablolardaki veri geri gelmez."));
+            s.Save(MainViewModel.BackupPath(p[1].env, "sema-geri-al", ".sql"), L.T("Şema geri alma"));
         });
         if (!ok) return;
         var status = main.Status;

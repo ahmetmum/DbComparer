@@ -1,96 +1,126 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DbComparer.App.ViewModels" xmlns:v="using:DbComparer.App.Views"
-        x:Class="DbComparer.App.Views.MainWindow" x:DataType="vm:MainViewModel" Title="{Binding WindowTitle}" Width="1360" Height="820" MinWidth="980" MinHeight="600">
+        x:Class="DbComparer.App.Views.MainWindow" x:DataType="vm:MainViewModel" Title="{Binding WindowTitle}" Icon="/app.ico" Width="1360" Height="840" MinWidth="980" MinHeight="600"
+        Background="{DynamicResource Canvas}" ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="52" WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton">
   <DockPanel>
-    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,6">
+    <!-- Üst bar pencere başlığının yerini alır. Sürükleme alanı alttaki Border'dır; kontroller onun üstünde durur. -->
+    <Panel DockPanel.Dock="Top" Height="52">
+      <Border Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar"/>
+      <Grid ColumnDefinitions="*,Auto,*" Margin="12,0">
+        <Button Classes="chrome" HorizontalAlignment="Left" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{v:T 'Workspace değiştir'}">
+          <StackPanel Orientation="Horizontal" Spacing="9">
+            <Path Classes="icon" Width="18" Height="18" Stroke="{DynamicResource TintFg}" StrokeThickness="2" Data="{StaticResource IconSwap}"/>
+            <TextBlock Text="{Binding Workspace.Name, FallbackValue=DbComparer}" FontWeight="SemiBold" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+            <TextBlock Classes="muted" Text="{Binding EngineText}" IsVisible="{Binding HasWorkspace}" VerticalAlignment="Center"/>
+            <Path Classes="icon small" Data="{StaticResource IconDown}" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft">
+              <StackPanel Width="330" Spacing="2">
+                <Button Classes="quiet" Content="{v:T 'Yeni workspace…'}" HorizontalAlignment="Stretch" Command="{Binding NewWorkspaceCommand}"/>
+                <Button Classes="quiet" Content="{v:T 'Dosya aç…'}" HorizontalAlignment="Stretch" Command="{Binding OpenWorkspaceCommand}"/>
+                <Button Classes="quiet" Content="{Binding OtherLanguage}" HorizontalAlignment="Stretch" Command="{Binding SwitchLanguageCommand}"/>
+                <TextBlock Classes="muted" Text="{v:T 'Son açılanlar'}" Margin="13,10,0,4" IsVisible="{Binding Recent.Count}"/>
+                <ItemsControl ItemsSource="{Binding Recent}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="quiet" HorizontalAlignment="Stretch" Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}" ToolTip.Tip="{Binding}">
+                        <TextBlock Text="{Binding Converter={x:Static v:Convert.FileName}}" TextTrimming="CharacterEllipsis"/>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+        <!-- Rota: yazma yönü her sayfada görünür -->
+        <Border Grid.Column="1" Background="{DynamicResource Panel}" CornerRadius="10" Padding="3" VerticalAlignment="Center" IsVisible="{Binding HasWorkspace}" IsEnabled="{Binding IsIdle}">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <TextBlock Classes="muted" Text="{v:T 'Kaynak'}" VerticalAlignment="Center" Margin="11,0,0,0"/>
+            <ComboBox Classes="route" ItemsSource="{Binding Environments}" SelectedItem="{Binding Source}" PlaceholderText="{v:T 'Ortam seç'}" AutomationProperties.Name="{v:T 'Kaynak ortam'}"><ComboBox.ItemTemplate><DataTemplate x:DataType="vm:EnvironmentVm"><StackPanel Orientation="Horizontal" Spacing="8"><Ellipse Classes="env" Classes.dev="{Binding IsDev}" Classes.test="{Binding IsTest}" Classes.qa="{Binding IsQa}" Classes.prod="{Binding IsProd}"/><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+            <Button Padding="9,8" ToolTip.Tip="{v:T 'Yönü değiştir'}" Command="{Binding SwapCommand}" AutomationProperties.Name="{v:T 'Yönü değiştir'}"><Path Classes="icon" Width="14" Height="14" Data="{StaticResource IconSwap}"/></Button>
+            <TextBlock Classes="muted" Text="{v:T 'Hedef'}" VerticalAlignment="Center" Margin="11,0,0,0"/>
+            <ComboBox Classes="route" ItemsSource="{Binding Environments}" SelectedItem="{Binding Target}" PlaceholderText="{v:T 'Ortam seç'}" AutomationProperties.Name="{v:T 'Hedef ortam'}" ToolTip.Tip="{v:T 'Değişiklikler yalnızca hedefe yazılır.'}"><ComboBox.ItemTemplate><DataTemplate x:DataType="vm:EnvironmentVm"><StackPanel Orientation="Horizontal" Spacing="8"><Ellipse Classes="env" Classes.dev="{Binding IsDev}" Classes.test="{Binding IsTest}" Classes.qa="{Binding IsQa}" Classes.prod="{Binding IsProd}"/><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ComboBox.ItemTemplate></ComboBox>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Panel>
+
+    <Border DockPanel.Dock="Bottom" Height="34" Padding="22,0,10,0">
       <DockPanel>
-        <Button DockPanel.Dock="Right" Content="İptal" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}"/>
-        <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" Width="140" Margin="12,0" IsVisible="{Binding IsBusy}"/>
+        <TextBlock DockPanel.Dock="Right" Classes="muted" Text="{x:Static vm:MainViewModel.AppVersion}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+        <Button DockPanel.Dock="Right" Classes="chrome" Content="{v:T 'İptal'}" MinHeight="26" Padding="10,2" VerticalAlignment="Center" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}"/>
+        <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" Width="160" Margin="12,0" IsVisible="{Binding IsBusy}"/>
         <TextBlock Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </DockPanel>
     </Border>
 
-    <Border DockPanel.Dock="Left" Width="248" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" IsEnabled="{Binding IsIdle}">
-      <DockPanel Margin="12,16,12,12">
-        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,*" ColumnSpacing="8">
-          <Button Content="Yeni" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding NewWorkspaceCommand}" ToolTip.Tip="Yeni workspace"/>
-          <Button Grid.Column="1" Content="Aç…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding OpenWorkspaceCommand}" ToolTip.Tip="Workspace dosyası aç"/>
-        </Grid>
-        <StackPanel DockPanel.Dock="Top" Margin="10,0,0,16">
-          <TextBlock Classes="h" Text="{Binding Workspace.Name, FallbackValue=DbComparer}" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Classes="muted" Text="{Binding EngineText}" IsVisible="{Binding HasWorkspace}"/>
-        </StackPanel>
-        <ListBox DockPanel.Dock="Top" Classes="nav" SelectedIndex="{Binding SelectedTab}" IsVisible="{Binding HasWorkspace}">
-            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconOverview}"/><TextBlock Text="Ortam özeti"/></StackPanel></ListBoxItem>
-            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconSchema}"/><TextBlock Text="Şema"/></StackPanel></ListBoxItem>
-            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconData}"/><TextBlock Text="Veri"/></StackPanel></ListBoxItem>
-            <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconEf}"/><TextBlock Text="EF migration"/></StackPanel></ListBoxItem>
-        </ListBox>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="10,20,0,4" IsVisible="{Binding HasWorkspace}">
-          <TextBlock Classes="muted" Text="Ortamlar" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Classes="quiet" Content="+ Ekle" Padding="8,4" FontSize="12" Command="{Binding AddEnvironmentCommand}"/>
-        </Grid>
-        <ScrollViewer Margin="0,0,0,12">
-          <ItemsControl ItemsSource="{Binding Environments}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:EnvironmentVm">
-                <Grid ColumnDefinitions="*,Auto" Margin="10,5,0,5">
-                  <StackPanel Spacing="1">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"/>
-                      <Border Classes="badge del" IsVisible="{Binding IsProduction}"><TextBlock Text="PROD"/></Border>
-                    </StackPanel>
-                    <TextBlock Classes="muted" Text="{Binding Address}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Address}"/>
+    <DockPanel DockPanel.Dock="Left" Width="232" Margin="12,6,12,0" IsVisible="{Binding HasWorkspace}" IsEnabled="{Binding IsIdle}">
+      <ListBox DockPanel.Dock="Top" Classes="nav" SelectedIndex="{Binding SelectedTab}">
+          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconOverview}"/><TextBlock Text="{v:T 'Ortam özeti'}"/></StackPanel></ListBoxItem>
+          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconSchema}"/><TextBlock Text="{v:T 'Şema'}"/></StackPanel></ListBoxItem>
+          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconData}"/><TextBlock Text="{v:T 'Veri'}"/></StackPanel></ListBoxItem>
+          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="11"><Path Classes="icon" Data="{StaticResource IconEf}"/><TextBlock Text="EF migration"/></StackPanel></ListBoxItem>
+      </ListBox>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="10,22,0,2">
+        <TextBlock Classes="muted" Text="{v:T 'Ortamlar'}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Button Grid.Column="1" Classes="chrome" Content="{v:T 'Ekle##env'}" Padding="9,3" MinHeight="26" FontSize="12" Command="{Binding AddEnvironmentCommand}"/>
+      </Grid>
+      <ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Environments}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:EnvironmentVm">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11" Margin="13,6,0,6">
+                <Ellipse Classes="env" Classes.dev="{Binding IsDev}" Classes.test="{Binding IsTest}" Classes.qa="{Binding IsQa}" Classes.prod="{Binding IsProd}" VerticalAlignment="Top" Margin="0,4,0,0"/>
+                <StackPanel Grid.Column="1" Spacing="1" Background="Transparent" ToolTip.Tip="{Binding InfoTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"/>
+                    <Border Classes="badge del" IsVisible="{Binding IsProduction}"><TextBlock Text="PROD"/></Border>
                   </StackPanel>
-                  <Button Grid.Column="1" Classes="quiet" Content="⋯" Padding="8,4" VerticalAlignment="Center" AutomationProperties.Name="Ortam işlemleri" ToolTip.Tip="Ortam işlemleri">
+                  <TextBlock Classes="muted" Text="{Binding Address}" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Classes="muted" Text="{Binding InfoLine}" TextTrimming="CharacterEllipsis" IsVisible="{Binding InfoLine, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                </StackPanel>
+                <Button Grid.Column="2" Classes="chrome" Content="⋯" Padding="8,2" MinHeight="26" VerticalAlignment="Center" AutomationProperties.Name="{v:T 'Ortam işlemleri'}" ToolTip.Tip="{v:T 'Ortam işlemleri'}">
                     <Button.Flyout>
                       <MenuFlyout>
-                        <MenuItem Header="Düzenle" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).EditEnvironmentCommand}" CommandParameter="{Binding}"/>
-                        <MenuItem Header="Kaldır" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveEnvironmentCommand}" CommandParameter="{Binding}"/>
+                        <MenuItem Header="{v:T 'Keşfet'}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DiscoverEnvironmentCommand}" CommandParameter="{Binding}"/>
+                        <MenuItem Header="{v:T 'Düzenle'}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).EditEnvironmentCommand}" CommandParameter="{Binding}"/>
+                        <MenuItem Header="{v:T 'Kaldır'}" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveEnvironmentCommand}" CommandParameter="{Binding}"/>
                       </MenuFlyout>
                     </Button.Flyout>
-                  </Button>
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-      </DockPanel>
-    </Border>
+                </Button>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </DockPanel>
 
     <Panel>
-      <StackPanel IsVisible="{Binding !HasWorkspace}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" MaxWidth="480">
-        <TextBlock Classes="h" FontSize="26" Text="DbComparer"/>
-        <TextBlock TextWrapping="Wrap" Text="Bir uygulamanın dev, test, qa ve prod veritabanlarını bir workspace'te topla; şema ve veri farklarını istediğin yönde aktar."/>
-        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6"><Button Classes="accent" Content="Yeni workspace" Command="{Binding NewWorkspaceCommand}"/><Button Content="Dosya aç…" Command="{Binding OpenWorkspaceCommand}"/></StackPanel>
-        <TextBlock Classes="muted" Text="Son açılanlar" IsVisible="{Binding Recent.Count}"/>
+      <StackPanel IsVisible="{Binding !HasWorkspace}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" Width="460">
+        <TextBlock Classes="page" FontSize="32" TextWrapping="Wrap" Text="{v:T 'Ortamlarını aynı hizada tut'}"/>
+        <TextBlock Classes="sub" FontSize="14" TextWrapping="Wrap" Text="{v:T 'Dev, test, qa ve prod veritabanlarını bir workspace\'te topla; şema ve veri farklarını istediğin yönde aktar.'}"/>
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8"><Button Classes="accent" Content="{v:T 'Yeni workspace'}" Command="{Binding NewWorkspaceCommand}"/><Button Background="{DynamicResource Panel}" Content="{v:T 'Dosya aç…'}" Command="{Binding OpenWorkspaceCommand}"/><Button Classes="chrome" Content="{Binding OtherLanguage}" Command="{Binding SwitchLanguageCommand}"/></StackPanel>
+        <TextBlock Classes="muted" Text="{v:T 'Son açılanlar'}" FontWeight="SemiBold" IsVisible="{Binding Recent.Count}"/>
         <ItemsControl ItemsSource="{Binding Recent}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="x:String">
-              <Button Content="{Binding}" Margin="0,0,0,4" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}"/>
+              <Button Classes="chrome" HorizontalAlignment="Stretch" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenRecentCommand}" CommandParameter="{Binding}">
+                <StackPanel><TextBlock Text="{Binding Converter={x:Static v:Convert.FileName}}" FontWeight="SemiBold"/><TextBlock Classes="muted" Text="{Binding}" TextTrimming="PathSegmentEllipsis"/></StackPanel>
+              </Button>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
 
-      <DockPanel IsVisible="{Binding HasWorkspace}" Margin="20,16" IsEnabled="{Binding IsIdle}">
-        <Border DockPanel.Dock="Top" Classes="card" Padding="16,10" Margin="0,0,0,16">
-          <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="12">
-            <StackPanel Spacing="3"><TextBlock Classes="muted" Text="Kaynak"/>
-              <ComboBox ItemsSource="{Binding Environments}" SelectedItem="{Binding Source}" Width="210" DisplayMemberBinding="{Binding Name, DataType=vm:EnvironmentVm}" PlaceholderText="Ortam seç"/></StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Bottom" Padding="9,8" ToolTip.Tip="Yönü değiştir" Command="{Binding SwapCommand}" AutomationProperties.Name="Yönü değiştir"><Path Classes="icon" Data="{StaticResource IconSwap}"/></Button>
-            <StackPanel Grid.Column="2" Spacing="3">
-              <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Classes="muted" Text="Hedef"/><TextBlock Classes="muted danger" Text="· PROD" FontWeight="SemiBold" IsVisible="{Binding Target.IsProduction, FallbackValue=False}"/></StackPanel>
-              <ComboBox ItemsSource="{Binding Environments}" SelectedItem="{Binding Target}" Width="210" DisplayMemberBinding="{Binding Name, DataType=vm:EnvironmentVm}" PlaceholderText="Ortam seç"/></StackPanel>
-            <TextBlock Grid.Column="3" Classes="muted" VerticalAlignment="Bottom" Margin="4,0,0,9" Text="Değişiklikler yalnızca hedefe yazılır." TextTrimming="CharacterEllipsis"/>
-          </Grid>
-        </Border>
+      <Border IsVisible="{Binding HasWorkspace}" Background="{DynamicResource Panel}" CornerRadius="14" Margin="0,2,12,0" Padding="26,22,26,18" IsEnabled="{Binding IsIdle}">
         <TabControl SelectedIndex="{Binding SelectedTab}" Padding="0">
           <TabItem IsVisible="False"><v:MatrixView DataContext="{Binding Overview}"/></TabItem>
           <TabItem IsVisible="False"><v:SchemaView DataContext="{Binding Schema}"/></TabItem>
           <TabItem IsVisible="False"><v:DataView DataContext="{Binding Data}"/></TabItem>
           <TabItem IsVisible="False"><v:EfView DataContext="{Binding Ef}"/></TabItem>
         </TabControl>
-      </DockPanel>
+      </Border>
     </Panel>
   </DockPanel>
 </Window>

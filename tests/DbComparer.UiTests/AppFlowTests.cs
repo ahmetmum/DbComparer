@@ -91,6 +91,8 @@ public class AppFlowTests
             Assert.Empty(d.Messages);
             Assert.Equal(["Test", "Prod"], vm.Overview.Columns);
             Assert.NotEmpty(vm.Overview.Rows);
+            Assert.All(vm.Environments, x => Assert.Contains(pg ? "PostgreSQL " : "SQL Server 20", x.InfoLine));
+            Assert.Equal("", vm.Overview.VersionNote);
             Shot(w, $"{tag}-1-ozet");
 
             vm.SelectedTab = 3;
@@ -193,7 +195,7 @@ public class AppFlowTests
             Assert.Equal(["Products", "ProductNames"], vm.Ef.Drifts.Select(x => x.Name.Split('.')[1]));
             Shot(w, $"{(pg ? "pg" : "ms")}-8-elle");
 
-            vm.Target = vm.Environments[2];
+            vm.Target = vm.Environments.Single(x => x.Name == "Test");
             await vm.Ef.Check();
             Assert.Contains("2 bekleyen", vm.Ef.Summary);
             Assert.Contains("0 kodda yok", vm.Ef.Summary);
@@ -216,6 +218,88 @@ public class AppFlowTests
             return true;
         }, CancellationToken.None);
         await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [Fact]
+    public async Task Ortamlar_akis_sirasinda_gosterilir()
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        var file = Path.Combine(home, "a.dbcmp");
+        EnvironmentConfig E(string n, bool prod = false) => new() { Name = n, Host = "localhost", Database = "siparis_" + n.ToLowerInvariant(), IsProduction = prod };
+        new Workspace { Name = "Sipariş uygulaması", Environments = [E("Canlı", true), E("QA"), E("Dev"), E("Test")] }.Save(file);
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(async () =>
+        {
+            var vm = new MainViewModel(new FakeDialogs());
+            var w = new MainWindow { DataContext = vm };
+            w.Show();
+            await vm.Load(file);
+            Assert.Equal(["Dev", "Test", "QA", "Canlı"], vm.Overview.Stages.Select(s => s.Env.Name));
+            Assert.Equal([Stage.Dev, Stage.Test, Stage.Qa, Stage.Prod], vm.Environments.Select(x => x.Stage));
+            Assert.Equal("Dev", vm.Overview.Stages.Single(s => s.IsReference).Env.Name);
+            Assert.Equal(Stage.Qa, new EnvironmentVm(E("PreProd")).Stage);
+            Shot(w, "akis");
+            Application.Current!.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            Shot(w, "akis-koyu");
+            w.Close();
+            return true;
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+        Directory.Delete(home, true);
+    }
+
+    [DbTheory, ClassData(typeof(Engines))]
+    public async Task Ingilizce_arayuzde_cevrilmemis_metin_kalmaz(DbEngine e)
+    {
+        var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;
+        Environment.SetEnvironmentVariable("DBCOMPARER_HOME", home);
+        var pg = e == DbEngine.PostgreSql;
+        string Sql(string w) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Sql", $"{(pg ? "pg" : "ms")}_{w}.sql"));
+        await using var dev = await TestDb.CreateAsync(e, Sql("dev"));
+        await using var test = await TestDb.CreateAsync(e, Sql("test"));
+        var file = Path.Combine(home, "a.dbcmp");
+        new Workspace { Name = "Orders", Engine = e, Environments = [Env("Dev", dev), Env("Test", test)] }.Save(file);
+        Core.L.Use("en");
+        Core.L.Missing.Clear();
+        try
+        {
+            var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+            await session.Dispatch(async () =>
+            {
+                var d = new FakeDialogs();
+                var vm = new MainViewModel(d);
+                var w = new MainWindow { DataContext = vm };
+                w.Show();
+                await vm.Load(file);
+                await vm.DiscoverEnvironmentCommand.ExecuteAsync(vm.Environments[0]);
+                Assert.Contains("tables", vm.Environments[0].InfoLine);
+                Assert.Contains("Can change the schema", vm.Environments[0].InfoTip);
+                await vm.Overview.Compare();
+                Shot(w, $"{(pg ? "pg" : "ms")}-en-1");
+                vm.SelectedTab = 1;
+                await vm.Schema.Compare();
+                Assert.Contains("extra in target", vm.Schema.Summary);
+                vm.Schema.StateFilter = "New";
+                Assert.NotEmpty(vm.Schema.Items);
+                Assert.All(vm.Schema.Items, x => Assert.Equal("New", x.State));
+                vm.Schema.StateFilter = vm.Schema.States[0];
+                Shot(w, $"{(pg ? "pg" : "ms")}-en-2");
+                vm.SelectedTab = 2;
+                await vm.Data.LoadTables();
+                Shot(w, $"{(pg ? "pg" : "ms")}-en-3");
+                vm.SelectedTab = 3;
+                await vm.Ef.Check();
+                Shot(w, $"{(pg ? "pg" : "ms")}-en-4");
+                Assert.Empty(d.Messages);
+                w.Close();
+                return true;
+            }, CancellationToken.None);
+            await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.Empty(Core.L.Missing.Keys);
+        }
+        finally { Core.L.Use("tr"); }
         Directory.Delete(home, true);
     }
 }
