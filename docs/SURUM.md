@@ -1,3 +1,7 @@
+## 0.5.0
+- **Connection string'den doldurma:** ortam penceresine yapıştırılan metin sunucu, port, veritabanı, kullanıcı, parola, Windows kimlik doğrulaması ve TLS alanlarını doldurur. PostgreSQL, SQL Server, MySQL/MariaDB ve Oracle'da çalışır; `postgresql://…` ve `mysql://…` adresleri de okunur.
+- Yeni logo: ikiye ayrılmış veritabanı silindiri
+
 ## 0.4.0
 - **Flyway ve Liquibase:** migration geçmişi ortamlar arasında karşılaştırılır; eksik, atlanmış, içeriği farklı ve yarıda kalanlar görünür. Java gerekmez.
 - **Ayarlar ekranı:** dil, workspace klasörü ve yapay zekâ
