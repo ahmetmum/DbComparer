@@ -585,6 +585,72 @@ public class AppFlowTests
     }
 
     [Fact]
+    public async Task Connection_string_alanlari_doldurur()
+    {
+        var session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+        await session.Dispatch(async () =>
+        {
+            Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+            foreach (var (e, bad, good, db) in new[]
+            {
+                (DbEngine.PostgreSql, "Data Source=.;Initial Catalog=x;Password=GIZLI", "postgresql://app:GIZLI@db1:5433/shop?sslmode=require", "shop"),
+                (DbEngine.SqlServer, "Host=db1;Username=a;Password=GIZLI", "Server=db1,5433;Database=shop;User Id=app;Password=GIZLI;TrustServerCertificate=true", "shop"),
+                (DbEngine.MySql, "Server=db1;Password=GIZLI;Olmayan=1", "Server=db1;Port=5433;Database=shop;Uid=app;Pwd=GIZLI;SslMode=Required", "shop"),
+                (DbEngine.Oracle, "Data Source=TAKMA;Password=GIZLI", "Data Source=\"tcps://db1:5433/svc?ssl_server_dn_match=no\";User Id=app;Password=GIZLI", "svc"),
+            })
+            {
+                TextBox[] Boxes(Window w) => [.. w.GetVisualDescendants().OfType<TextBox>().Where(x => x.IsEffectivelyVisible)];
+                void Press(Window w, string text)
+                {
+                    w.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Content as string == text).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                    Dispatcher.UIThread.RunJobs();
+                }
+                var env = new EnvironmentConfig { Name = "Dev", Host = "eski", Port = 1, Database = "eskidb", User = "eskiuser", UseWindowsAuth = e == DbEngine.SqlServer };
+                var owner = new Window();
+                owner.Show();
+                var w = WindowDialogs.CreateEnvironment(env, e, false, (_, _) => Task.FromResult(new TestResult("tamam")));
+                var answer = w.ShowDialog<EnvironmentAnswer?>(owner);
+                Dispatcher.UIThread.RunJobs();
+                Shot(w, "baglanti-kapali-" + e);
+                var before = Boxes(w).Select(b => b.Text).ToArray();
+
+                Press(w, "Connection string'den doldur…");
+                var conn = Boxes(w)[0];
+                Assert.True(conn.IsFocused);
+                conn.Text = bad;
+                Dispatcher.UIThread.RunJobs(); // TextChanged sıradan gelir
+                Press(w, "Doldur");
+                var error = (string)DataValidationErrors.GetErrors(conn)!.Single();
+                Assert.Equal(Assert.ThrowsAny<FormatException>(() => Core.Connections.ConnectionStringImport.Parse(e, bad)).Message, error);
+                Assert.Equal(before, Boxes(w).Skip(1).Select(b => b.Text));
+                Shot(w, "baglanti-hata-" + e);
+                conn.Text = good;
+                Dispatcher.UIThread.RunJobs();
+                Press(w, "Kaydet"); // doldurulmamış metin sessizce yok sayılmaz
+                Assert.True(w.IsVisible);
+                Assert.Equal("Doldur'a bas ya da metni sil.", DataValidationErrors.GetErrors(conn)!.Single());
+
+                conn.Focus();
+                w.KeyPress(Avalonia.Input.Key.Enter, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Enter, null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(w.IsVisible);
+                Assert.False(conn.IsEffectivelyVisible);
+                Assert.True(string.IsNullOrEmpty(conn.Text));
+                Shot(w, "baglanti-dolu-" + e);
+                Assert.Equal(["GIZLI"], Boxes(w).Where(b => b.Text == "GIZLI" && b.PasswordChar != default).Select(b => b.Text));
+                Press(w, "Kaydet");
+                var a = (await answer)!;
+                Assert.Equal((env.Id, "Dev", "db1", 5433, db, "app", false, true, true), (a.Env.Id, a.Env.Name, a.Env.Host, a.Env.Port, a.Env.Database, a.Env.User, a.Env.UseWindowsAuth, a.Env.Encrypt, a.Env.TrustServerCertificate));
+                Assert.Equal("GIZLI", a.Password);
+                Assert.DoesNotContain("GIZLI", System.Text.Json.JsonSerializer.Serialize(a.Env));
+                owner.Close();
+            }
+            return true;
+        }, CancellationToken.None);
+        await Task.Run(session.Dispose).WaitAsync(TimeSpan.FromSeconds(15));
+    }
+
+    [Fact]
     public async Task Ortamlar_akis_sirasinda_gosterilir()
     {
         var home = Directory.CreateTempSubdirectory("dbct-ui").FullName;

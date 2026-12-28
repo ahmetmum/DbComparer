@@ -531,5 +531,17 @@
   "Workspace klasörü": "Workspace folder",
   "Yeni workspace'ler buraya kaydedilir, dosya açma penceresi burada başlar ve klasördekiler menüde listelenir. Var olan dosyalar taşınmaz.": "New workspaces are saved here, the open dialog starts here, and the workspaces in the folder are listed in the menu. Existing files are not moved.",
   "Bu klasör yok ya da ulaşılamıyor.": "This folder does not exist or cannot be reached.",
-  "Bu işletim sisteminde anahtar diske yazılmaz, uygulama kapanınca unutulur. Yapay zekâyı kapatmak için adresi boşalt.": "On this operating system the key is not written to disk and is forgotten when the app closes. Clear the address to turn AI off."
+  "Bu işletim sisteminde anahtar diske yazılmaz, uygulama kapanınca unutulur. Yapay zekâyı kapatmak için adresi boşalt.": "On this operating system the key is not written to disk and is forgotten when the app closes. Clear the address to turn AI off.",
+  "Connection string'den doldur…": "Fill from connection string…",
+  "Connection string'i yapıştır": "Paste the connection string",
+  "Doldur": "Fill in",
+  "Doldur'a bas ya da metni sil.": "Choose Fill in or clear the text.",
+  "Alanlar dolduruldu; kaydetmeden önce gözden geçir.": "Fields filled in; review them before saving.",
+  "Connection string'i yapıştır.": "Paste the connection string.",
+  "Bu metin {0} için yazılmış; bu workspace {1} kullanıyor.": "This text is for {0}; this workspace uses {1}.",
+  "Connection string okunamadı. Yazım hatası, tanınmayan bir seçenek ya da eksik sunucu adı olabilir.": "Could not read the connection string. It may have a typo, an unknown option or no server name.",
+  "Microsoft Entra ID ile giriş desteklenmiyor; SQL Server ya da Windows kimlik doğrulaması kullan.": "Microsoft Entra ID sign-in is not supported; use SQL Server or Windows authentication.",
+  "SID ile bağlantı desteklenmiyor; SERVICE_NAME içeren bir connection string kullan.": "Connecting by SID is not supported; use a connection string with SERVICE_NAME.",
+  "tnsnames.ora takma adı desteklenmiyor; Data Source'u sunucu:port/servis biçiminde yaz.": "tnsnames.ora aliases are not supported; write Data Source as server:port/service.",
+  "Birden çok sunucu içeren connection string desteklenmiyor; tek sunucu bırak.": "Connection strings with several servers are not supported; keep one server."
 }

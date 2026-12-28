@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using DbComparer.App.ViewModels;
 using DbComparer.Core.Ai;
+using DbComparer.Core.Connections;
 using DbComparer.Core.Deploy;
 using DbComparer.Core.Reports;
 using DbComparer.Core.Schema;
@@ -261,13 +262,19 @@ public sealed class WindowDialogs(Window owner) : IDialogs
         Grid.SetColumn(portBox, 2);
         hostRow.Children.AddRange([Stack(Required(L.T("Sunucu")), host), portBox]);
         var (tst, ok, no) = (new Button { Content = L.T("Bağlantıyı dene") }, Accent(L.T("Kaydet")), CancelButton());
-        var body = Stack(Required(L.T("Ad")), name, hostRow, Required(ora ? L.T("Servis adı") : L.T("Veritabanı")), db, win, login, schemaBox, enc, trust, prod, info);
+        var paste = new Button { Content = L.T("Connection string'den doldur…") };
+        var (conn, fill) = (new TextBox { PlaceholderText = L.T("Connection string'i yapıştır") }, new Button { Content = L.T("Doldur"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top });
+        DockPanel.SetDock(fill, Dock.Right);
+        var import = Stack(Label("Connection string"), new DockPanel { Children = { fill, conn } });
+        import.IsVisible = false;
+        var body = Stack(paste, import, Required(L.T("Ad")), name, hostRow, Required(ora ? L.T("Servis adı") : L.T("Veritabanı")), db, win, login, schemaBox, enc, trust, prod, info);
         var w = Make(isNew ? L.T("Ortam ekle") : L.T("Ortamı düzenle"), Stack(body, Buttons(tst, no, ok)));
         var help = AiCard(L.T("Olası neden ve çözüm"), w, null, 150);
         help.Margin = new Thickness(0, 8, 0, 0);
         body.Children.Add(help);
 
         var fields = new Fields();
+        fields.Add(conn, () => string.IsNullOrWhiteSpace(conn.Text) ? null : L.T("Doldur'a bas ya da metni sil."));
         fields.Require(name, L.T("Ortama bir ad ver."));
         fields.Require(host, L.T("Sunucu adını ya da IP adresini yaz."));
         fields.Add(port, () => string.IsNullOrWhiteSpace(port.Text) || int.TryParse(port.Text, out var n) && n is >= 1 and <= 65535 ? null : "1–65535");
@@ -285,6 +292,25 @@ public sealed class WindowDialogs(Window owner) : IDialogs
             };
         }
         string? Password() => string.IsNullOrEmpty(pass.Text) ? null : pass.Text;
+        paste.Click += (_, _) => { (paste.IsVisible, import.IsVisible) = (false, true); conn.Focus(); };
+        void Fill()
+        {
+            ImportedConnection c;
+            try { c = ConnectionStringImport.Parse(engine, conn.Text); }
+            catch (FormatException e) { info.Text = ""; DataValidationErrors.SetErrors(conn, [e.Message]); return; }
+            (host.Text, port.Text, enc.IsChecked, trust.IsChecked) = (c.Host, c.Port?.ToString(), c.Encrypt, c.TrustServerCertificate);
+            if (c.Database != null) db.Text = c.Database;
+            if (c.UseWindowsAuth is { } windows) win.IsChecked = windows;
+            if (c.User != null) user.Text = c.User;
+            // Kullanıcı değiştiyse önceden yazılmış parola ona ait değildir.
+            if (c.User != null || c.Password != null || c.UseWindowsAuth == true) pass.Text = c.UseWindowsAuth == true ? null : c.Password;
+            conn.Text = ""; // parola ekranda açık kalmasın
+            (paste.IsVisible, import.IsVisible, help.IsVisible) = (true, false, false);
+            info.Text = L.T("Alanlar dolduruldu; kaydetmeden önce gözden geçir.");
+            name.Focus();
+        }
+        fill.Click += (_, _) => Fill();
+        conn.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; Fill(); } }; // pencerenin varsayılan düğmesi Kaydet
         tst.Click += async (_, _) =>
         {
             if (Read() is not { } c) return;

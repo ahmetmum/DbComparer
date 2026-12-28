@@ -3,6 +3,8 @@
 ## 1. Workspace ve ortamlar
 **Yeni workspace** ile bir ad ve veritabanı motoru seç. Bir workspace'teki tüm ortamlar aynı motoru kullanır; motorun simgesi üst çubukta ve her ortamın yanında görünür, köşesindeki nokta ortamın rengidir. Soldaki **Ekle** ile bağlantıları gir ve **Bağlantıyı dene** ile kontrol et.
 
+Elinde bir connection string varsa ortam penceresindeki **Connection string'den doldur…** ile yapıştır: sunucu, port, veritabanı, kullanıcı, parola, Windows kimlik doğrulaması ve TLS seçenekleri dolar. .NET biçimi dört motorda da, `postgresql://…` ve `mysql://…` adresleri kendi motorlarında okunur. Metinde olmayan veritabanı ve kullanıcı değişmez; kaydetmeden önce alanları gözden geçir. Diğer seçenekler (zaman aşımı, havuz gibi) alınmaz. `tnsnames.ora` takma adı, SID, birden çok sunucu ve Microsoft Entra ID girişi desteklenmez.
+
 Bilgileri kaydedince ortam keşfedilir: sunucu sürümü, boyut, tablo sayısı, kullanıcı, yetkiler ve EF geçmişinin varlığı okunur. Özet, ortam listesinde ve akış kartında görünür; ayrıntı için üzerine gel. Sonradan yenilemek için ortamın **⋯ → Keşfet** menüsünü kullan. Sunucu sürümleri farklıysa ortam özetinde uyarı çıkar.
 
 Nesne listelerinde ad önündeki renkli etiket türü gösterir: TABLE, VIEW, MVIEW (materialized view), SP (prosedür), FUNC, PKG ve BODY (Oracle paketi ve gövdesi), TRIG, SEQ, TYPE, SCHEMA, ROLE, EXT, GRANT (yetki). Şema adı soluk, nesne adı koyu yazılır.
