@@ -138,6 +138,8 @@
       <StreamGeometry x:Key="IconChevron">M9,5 L16,12 L9,19</StreamGeometry>
       <StreamGeometry x:Key="IconDown">M5,9 L12,16 L19,9</StreamGeometry>
       <StreamGeometry x:Key="IconArrow">M2,6 H28 M22,0 L28,6 L22,12</StreamGeometry>
+      <!-- docs/img/logo.svg ile aynı şekil: yarıları kaymış veritabanı silindiri. Dolgu ile çizilir. -->
+      <StreamGeometry x:Key="IconLogo">M11,1 A9,3 0 0 0 11,7 Z M2,6 A9,3 0 0 0 11,9 V13 A9,3 0 0 1 2,10 Z M2,12 A9,3 0 0 0 11,15 V19 A9,3 0 0 1 2,16 Z M13,3 A9,3 0 0 1 13,9 Z M22,8 A9,3 0 0 1 13,11 V15 A9,3 0 0 0 22,12 Z M22,14 A9,3 0 0 1 13,17 V21 A9,3 0 0 0 22,18 Z</StreamGeometry>
       <StreamGeometry x:Key="IconSwap">M4,8 H20 M16,4 L20,8 L16,12 M20,16 H4 M8,12 L4,16 L8,20</StreamGeometry>
     </ResourceDictionary>
   </Application.Resources>

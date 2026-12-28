@@ -1,4 +1,4 @@
-# DbComparer
+# <img src="docs/img/logo.svg" width="36" alt=""> DbComparer
 
 Bir uygulamanın **dev → test → qa → prod** veritabanlarını karşılaştıran masaüstü uygulaması. Şema ve veri farklarını gösterir; seçtiklerini önizleme ve onaydan sonra istediğin yönde aktarır. PostgreSQL, SQL Server, MySQL, MariaDB ve Oracle destekler.
 

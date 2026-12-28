@@ -8,7 +8,7 @@
       <Grid ColumnDefinitions="*,Auto,*" Margin="12,0">
         <Button Classes="chrome" HorizontalAlignment="Left" VerticalAlignment="Center" IsEnabled="{Binding IsIdle}" ToolTip.Tip="{v:T 'Workspace değiştir'}">
           <StackPanel Orientation="Horizontal" Spacing="9">
-            <Path Classes="icon" Width="18" Height="18" Stroke="{DynamicResource TintFg}" StrokeThickness="2" Data="{StaticResource IconSwap}"/>
+            <Path Classes="icon" Width="18" Height="18" Fill="{DynamicResource TintFg}" StrokeThickness="0" Data="{StaticResource IconLogo}"/>
             <TextBlock Text="{Binding Workspace.Name, FallbackValue=DbComparer}" FontWeight="SemiBold" MaxWidth="240" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             <v:EngineIcon Engine="{Binding Engine}" Width="18" Height="18" IsVisible="{Binding HasWorkspace}" VerticalAlignment="Center"/>
             <TextBlock Classes="muted" Margin="-3,0,0,0" Text="{Binding EngineText}" IsVisible="{Binding HasWorkspace}" VerticalAlignment="Center"/>
